@@ -178,9 +178,38 @@ export function addNestedDeclarations(source) {
   return `${NESTED_DECLARATIONS}${patched}`;
 }
 
+// Chromium can't serialize a rule that sets `background: var(…)` and then a
+// background longhand, so every background longhand reads back empty
+// (https://issues.chromium.org/issues/40252592). Dark Reader 4.9.133 then looks
+// for the value in the stylesheet's source text, which only a <style> element
+// has. For a <link> stylesheet it falls back to a white background and no
+// image. On gradient text (background-clip: text with a transparent fill) that
+// deletes the gradient and leaves the letters invisible: Gemini's headings and
+// prices. Such a rule now keeps the page's own background, which Chromium still
+// draws, so the gradient text stays visible.
+const EMPTY_BACKGROUND_FALLBACK = /\} else if \(shorthand === "background"\) \{(\r?\n {12}iterate\("background-color", "#ffffff"\);)/g;
+
+const CLIPPED_TEXT = `function omareaderClipsText(style) {
+    return [style.getPropertyValue("background-clip"), style.getPropertyValue("-webkit-background-clip")].some(
+        (value) => value.split(",").some((part) => part.trim() === "text")
+    );
+}
+`;
+
+export function keepClippedTextBackground(source) {
+  if ((source.match(EMPTY_BACKGROUND_FALLBACK) || []).length !== 1) {
+    throw new Error("Dark Reader empty background fallback was not found once");
+  }
+  const patched = source.replace(
+    EMPTY_BACKGROUND_FALLBACK,
+    (_, iterate) => `} else if (shorthand === "background" && !omareaderClipsText(style)) {${iterate}`,
+  );
+  return `${CLIPPED_TEXT}${patched}`;
+}
+
 export function createDarkReaderPlugin(darkReaderPath) {
   const source = readFileSync(darkReaderPath, "utf8");
-  const patched = addThemeHues(addNestedDeclarations(replaceInlineProxy(source)));
+  const patched = addThemeHues(keepClippedTextBackground(addNestedDeclarations(replaceInlineProxy(source))));
   const injectProxySource = extractInjectProxy(source);
   return {
     name: "omareader-dark-reader",

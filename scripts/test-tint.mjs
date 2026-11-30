@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hueAnchors, MIN_CHROMA, nearestHue, spreadHue, spreadRgb, oklchToRgb, rgbToOklch, themeHues, tintHsl, tintRgb } from "../src/tint.js";
-import { addNestedDeclarations, addThemeHues } from "./proxy-source.mjs";
+import { addNestedDeclarations, addThemeHues, keepClippedTextBackground } from "./proxy-source.mjs";
 import { spreadsHues } from "../src/spread-sites.js";
 
 const close = (a, b, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
@@ -183,6 +183,23 @@ assert.throws(() => addNestedDeclarations("nothing here"), /iterateCSSRules loop
   assert.equal(wrapped.cssText, "& { --color-border: red; }");
   assert.equal(wrap(decls), wrapped, "the same wrapper each time, so Dark Reader's caches hold");
   assert.equal(wrap(parent), parent, "style rules pass through");
+}
+
+// A <link> rule whose background can't be read keeps the page's own background
+// when it clips to text (gradient text), instead of turning white with no image.
+const clipped = keepClippedTextBackground(darkReader);
+assert.equal(clipped.split('} else if (shorthand === "background" && !omareaderClipsText(style)) {').length, 2);
+assert.equal(clipped.split('iterate("background-color", "#ffffff");').length, 2);
+assert.throws(() => keepClippedTextBackground("nothing here"), /empty background fallback was not found once/);
+{
+  const body = clipped.slice(0, clipped.indexOf("\n}\n") + 2);
+  const clipsText = new Function(`${body}\nreturn omareaderClipsText;`)();
+  const style = (values) => ({ getPropertyValue: (name) => values[name] || "" });
+  assert.equal(clipsText(style({ "background-clip": "text" })), true);
+  assert.equal(clipsText(style({ "-webkit-background-clip": "text" })), true);
+  assert.equal(clipsText(style({ "background-clip": "border-box, text" })), true);
+  assert.equal(clipsText(style({ "background-clip": "padding-box" })), false);
+  assert.equal(clipsText(style({})), false);
 }
 const content = readFileSync(new URL("../src/content.js", import.meta.url), "utf8");
 assert.match(content, /omareaderHues: \(palette\.hues \|\| \[\]\)/);

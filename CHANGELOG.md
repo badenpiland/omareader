@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Gradient text shows again. Gemini's headings, its "free Pro plan" banner and its plan prices were invisible. Chromium can't read back a rule that sets `background: var(…)` and then clips the background to the text, and for a linked stylesheet Dark Reader 4.9.133 then replaced the gradient with a plain background, leaving letters with a transparent fill. Such rules now keep the page's own gradient.
+
 ## 0.4.3 — 2026-11-30
 
 ### Fixed
