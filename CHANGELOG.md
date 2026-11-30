@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Calendars keep their colors apart. Snapping every page color to the nearest theme color turned Google Calendar's tomato, tangerine and cherry blossom into one red, and every green into one sage. On calendar sites, page colors now move only part of the way toward the theme: a color between the theme's red and orange lands between them, and on themes whose colors don't match their names (Greek Noir, Matte Black) each color leans toward its nearest theme color without landing on it. Different calendars stay different and still lean toward the theme. This covers Google Calendar, Outlook, Proton Calendar, Fastmail, Yahoo Calendar, Zoho Calendar, Notion Calendar, the calendars in Tuta, HEY and iCloud, and Nextcloud Calendar. Other sites snap as before.
+
 ## 0.4.2 — 2026-11-25
 
 ### Fixed
