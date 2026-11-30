@@ -1,6 +1,6 @@
 {
   "name": "omareader",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "Restyle Chromium pages with the active Omarchy theme.",
   "type": "module",
