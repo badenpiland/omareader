@@ -113,13 +113,99 @@ export function nearestHue(color, hues) {
   return best;
 }
 
+// Where the theme's named colors sit on the hue circle, in the host's order:
+// red, orange, yellow, green, cyan, blue, magenta (pure sRGB primaries and
+// secondaries, plus a pure orange).
+const NAMED = ["ff0000", "ff8000", "ffff00", "00ff00", "00ffff", "0000ff", "ff00ff"].map(
+  (hex) => rgbToOklch(hexToRgb(hex)).H,
+);
+
+// A theme "red" more than this far from red doesn't mean red. Such themes snap.
+const MAX_NAME_GAP = 120;
+
+const forward = (from, to) => (((to - from) % 360) + 360) % 360;
+
+const anchored = new Map();
+
+// Pairs each theme color with the named hue it stands for. The host sends the
+// colors in name order but drops missing and repeated ones, so this lines them
+// up in order with the fewest degrees of mismatch. Returns null when the
+// theme's colors don't go round the circle in that order, which a smooth
+// mapping can't follow, or a color is nowhere near its name.
+export function hueAnchors(list) {
+  const key = String(list || "");
+  if (anchored.has(key)) {
+    return anchored.get(key);
+  }
+  const hues = themeHues(key);
+  const n = hues.length;
+  const m = NAMED.length;
+  let pairs = null;
+  if (n >= 2 && n <= m) {
+    // cost[i][j]: best total gap matching the first i theme colors among the first j names.
+    const cost = Array.from({ length: n + 1 }, () => Array(m + 1).fill(Infinity));
+    const took = Array.from({ length: n + 1 }, () => Array(m + 1).fill(false));
+    cost[0].fill(0);
+    for (let i = 1; i <= n; i += 1) {
+      for (let j = i; j <= m; j += 1) {
+        const take = cost[i - 1][j - 1] + hueGap(hues[i - 1].H, NAMED[j - 1]);
+        if (take <= cost[i][j - 1]) {
+          cost[i][j] = take;
+          took[i][j] = true;
+        } else {
+          cost[i][j] = cost[i][j - 1];
+        }
+      }
+    }
+    pairs = [];
+    for (let i = n, j = m; i > 0; j -= 1) {
+      if (took[i][j]) {
+        pairs.unshift({ from: NAMED[j - 1], to: hues[i - 1] });
+        i -= 1;
+      }
+    }
+    let turn = 0;
+    pairs.forEach((pair, index) => {
+      turn += forward(pair.to.H, pairs[(index + 1) % n].to.H);
+    });
+    const misnamed = pairs.some((pair) => hueGap(pair.from, pair.to.H) > MAX_NAME_GAP);
+    if (misnamed || Math.abs(turn - 360) > 1) {
+      pairs = null;
+    }
+  }
+  anchored.set(key, pairs);
+  return pairs;
+}
+
+// The theme color for a hue between two named hues is the same distance
+// between those two theme colors. Named hues land on the theme's own colors,
+// and two different page hues stay different instead of snapping together.
+export function spreadHue(H, pairs) {
+  for (let index = 0; index < pairs.length; index += 1) {
+    const start = pairs[index];
+    const end = pairs[(index + 1) % pairs.length];
+    const span = forward(start.from, end.from);
+    const offset = forward(start.from, H);
+    if (offset < span) {
+      const share = offset / span;
+      return {
+        H: (start.to.H + share * forward(start.to.H, end.to.H)) % 360,
+        C: start.to.C + share * (end.to.C - start.to.C),
+      };
+    }
+  }
+  return { H: pairs[0].to.H, C: pairs[0].to.C };
+}
+
 // One sRGB color, channels 0 to 1, in the theme's hues.
-export function tintRgb(rgb, hues) {
+// With anchors from hueAnchors, hues are spread between the theme's colors
+// rather than snapped to the nearest one.
+export function tintRgb(rgb, hues, anchors = null) {
   const color = rgbToOklch(rgb);
   if (color.C < MIN_CHROMA || !hues.length) {
     return rgb;
   }
-  const target = nearestHue(color, hues);
+  const target = anchors ? spreadHue(color.H, anchors) : nearestHue(color, hues);
   const C = color.C + (target.C - color.C) * CHROMA_PULL;
   return oklchToRgb({ L: color.L, C, H: target.H });
 }
@@ -155,7 +241,8 @@ function rgbToHsl([r, g, b]) {
 // every color Dark Reader modifies, with the hue list from the theme options
 // and the page's own color. Only colors the page drew as colors are tinted:
 // a gray that Dark Reader moved onto a bluish theme foreground stays as it is.
-export function tintHsl(hsl, list, source) {
+// mode "spread" keeps different page hues apart (see SPREAD_SITES).
+export function tintHsl(hsl, list, source, mode) {
   const hues = themeHues(list);
   if (!hues.length) {
     return hsl;
@@ -164,7 +251,7 @@ export function tintHsl(hsl, list, source) {
     return hsl;
   }
   const rgb = hslToRgb(hsl);
-  const next = tintRgb(rgb, hues);
+  const next = tintRgb(rgb, hues, mode === "spread" ? hueAnchors(list) : null);
   if (next === rgb) {
     return hsl;
   }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MIN_CHROMA, nearestHue, oklchToRgb, rgbToOklch, themeHues, tintHsl, tintRgb } from "../src/tint.js";
+import { hueAnchors, MIN_CHROMA, nearestHue, spreadHue, oklchToRgb, rgbToOklch, themeHues, tintHsl, tintRgb } from "../src/tint.js";
 import { addNestedDeclarations, addThemeHues } from "./proxy-source.mjs";
+import { spreadsHues } from "../src/spread-sites.js";
 
 const close = (a, b, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -46,12 +47,91 @@ for (const key of ["h", "s", "l"]) {
 }
 assert.equal(tintHsl({ ...hsl, a: 0.5 }, tokyo, hsl).a, 0.5);
 
+// Spread mode. Google Calendar's colors that snap to one theme color stay apart.
+const hexRgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const hueOf = (rgb) => rgbToOklch(rgb).H;
+const gap = (a, b) => {
+  const d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+};
+const anchors = hueAnchors(tokyo);
+assert.equal(anchors.length, 6);
+assert.equal(hueAnchors(tokyo), anchors);
+// Tokyo Night has no orange, so its yellow stands for orange or yellow, whichever is closer.
+assert.deepEqual(
+  anchors.map((pair) => pair.to),
+  hues,
+);
+const calendar = { tomato: "d50000", tangerine: "f4511e", cherry: "d81b60", peacock: "039be5", cobalt: "4285f4", blueberry: "3f51b5", sage: "33b679", basil: "0b8043" };
+const snapped = Object.fromEntries(Object.entries(calendar).map(([name, hex]) => [name, hueOf(tintRgb(hexRgb(hex), hues))]));
+const spread = Object.fromEntries(Object.entries(calendar).map(([name, hex]) => [name, hueOf(tintRgb(hexRgb(hex), hues, anchors))]));
+for (const [a, b] of [["tomato", "tangerine"], ["tomato", "cherry"], ["peacock", "cobalt"], ["peacock", "blueberry"], ["sage", "basil"]]) {
+  assert.ok(gap(snapped[a], snapped[b]) < 1, `${a} and ${b} snap together`);
+  assert.ok(gap(spread[a], spread[b]) > 5, `${a} and ${b} stay apart: ${spread[a]} vs ${spread[b]}`);
+}
+// A named hue still lands on the theme's own color, and lightness holds.
+close(spreadHue(rgbToOklch([0, 0, 1]).H, anchors).H, rgbToOklch(hexRgb("7aa2f7")).H, 0.01);
+close(spreadHue(rgbToOklch([1, 0, 0]).H, anchors).H, rgbToOklch(hexRgb("f7768e")).H, 0.01);
+close(rgbToOklch(tintRgb(hexRgb("039be5"), hues, anchors)).L, rgbToOklch(hexRgb("039be5")).L);
+// Hues come out in the same order they went in.
+let last = -1;
+let turns = 0;
+for (let h = 0; h < 360; h += 5) {
+  const out = spreadHue(h, anchors).H;
+  if (last >= 0 && out < last) {
+    turns += 1;
+  }
+  last = out;
+}
+assert.ok(turns <= 1, "spread hues go round once");
+// Too few colors, or colors out of order, fall back to snapping.
+assert.equal(hueAnchors("f7768e"), null);
+assert.equal(hueAnchors("f7768e,7aa2f7,9ece6a"), null, "out of order");
+assert.equal(hueAnchors("7aa2f7,f7768e,9ece6a"), null, "a blue named red");
+assert.deepEqual(tintHsl(hsl, "f7768e,7aa2f7,9ece6a", hsl, "spread"), tintHsl(hsl, "f7768e,7aa2f7,9ece6a", hsl));
+assert.notDeepEqual(tintHsl({ h: 200, s: 0.97, l: 0.45, a: 1 }, tokyo, { h: 200, s: 0.97, l: 0.45, a: 1 }, "spread"),
+  tintHsl({ h: 200, s: 0.97, l: 0.45, a: 1 }, tokyo, { h: 200, s: 0.97, l: 0.45, a: 1 }));
+// Grays stay gray in spread mode too.
+assert.equal(tintRgb(gray, hues, anchors), gray);
+
+// Which pages spread.
+for (const url of [
+  "https://calendar.google.com/calendar/u/0/r/week",
+  "https://outlook.live.com/calendar/0/view/week",
+  "https://outlook.office.com/mail/",
+  "https://calendar.proton.me/u/0/",
+  "https://app.fastmail.com/calendar/",
+  "https://app.hey.com/calendar/weeks",
+  "https://www.icloud.com/calendar/",
+  "https://cloud.example.org/index.php/apps/calendar/dayGridMonth/now",
+  "https://example.org/apps/calendar",
+  "https://CALENDAR.GOOGLE.COM./",
+]) {
+  assert.equal(spreadsHues(url), true, url);
+}
+for (const url of [
+  "https://www.google.com/search?q=calendar",
+  "https://mail.google.com/mail/u/0/",
+  "https://app.hey.com/imbox",
+  "https://www.icloud.com/notes/",
+  "https://www.icloud.com/calendarx",
+  "https://calendar.google.com.evil.example/",
+  "https://example.org/apps/calendars",
+  "file:///apps/calendar/",
+  "not a url",
+]) {
+  assert.equal(spreadsHues(url), false, url);
+}
+
 // The build hook: once, with the hue list in the color cache key.
 const darkReader = readFileSync(new URL("../node_modules/darkreader/darkreader.mjs", import.meta.url), "utf8");
 const patched = addThemeHues(darkReader, "/x/tint.js");
 assert.match(patched, /^import \{ tintHsl as omareaderTintHsl \} from "\/x\/tint\.js";/);
-assert.match(patched, /const themeCacheKeys = \[\n {4}"omareaderHues",/);
-assert.equal(patched.split("omareaderTintHsl(modifyHSL(hsl, pole, anotherPole), theme.omareaderHues, hsl)").length, 2);
+assert.match(patched, /const themeCacheKeys = \[\n {4}"omareaderHues",\n {4}"omareaderHueMode",/);
+assert.equal(
+  patched.split("omareaderTintHsl(modifyHSL(hsl, pole, anotherPole), theme.omareaderHues, hsl, theme.omareaderHueMode)").length,
+  2,
+);
 assert.throws(() => addThemeHues("nothing here"), /themeCacheKeys was not found/);
 
 // Declarations after a nested rule (CSSNestedDeclarations) reach Dark Reader
@@ -85,4 +165,5 @@ assert.throws(() => addNestedDeclarations("nothing here"), /iterateCSSRules loop
 }
 const content = readFileSync(new URL("../src/content.js", import.meta.url), "utf8");
 assert.match(content, /omareaderHues: \(palette\.hues \|\| \[\]\)/);
+assert.match(content, /omareaderHueMode: spreadsHues\(location\.href\) \? "spread" : ""/);
 console.log("theme hues tint page colors");

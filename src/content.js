@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { disable, enable, setFetchMethod } from "darkreader";
 import { readableInvert, readablePoles, repairFixColors } from "./contrast.js";
+import { spreadsHues } from "./spread-sites.js";
 import { DARK_READER_PROXY_ATTRIBUTE, extensionProxyInjected } from "./dark-reader.js";
 import { THEME_RESOURCE } from "./theme-fetch.js";
 
@@ -79,6 +80,8 @@ function themeFrom(palette) {
     styleSystemControls: true,
     // The theme's named colors. The build hands them to tint.js (see addThemeHues).
     omareaderHues: (palette.hues || []).map((hex) => hex.slice(1)).join(","),
+    // Calendars and the like keep their colors apart (see spread-sites.js).
+    omareaderHueMode: spreadsHues(location.href) ? "spread" : "",
   };
 }
 
@@ -115,7 +118,9 @@ function apply(state) {
   // change this key so the engine repaints with the new list.
   const hasFix = Boolean(state && Object.prototype.hasOwnProperty.call(state, "siteFix"));
   const fix = hasFix && state.siteFix && typeof state.siteFix === "object" ? themedFix(palette, state.siteFix) : null;
-  const next = active ? JSON.stringify([palette, hasFix ? fix : null]) : "";
+  // The hue mode follows the address, so moving from mail to calendar in a
+  // one-page app repaints too.
+  const next = active ? JSON.stringify([palette, hasFix ? fix : null, spreadsHues(location.href)]) : "";
   if (state?.enabled === false || pausedHere(state)) {
     sealEarly();
   }

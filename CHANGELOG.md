@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Calendars keep their colors apart. Snapping every page color to the nearest theme color turned Google Calendar's tomato, tangerine and cherry blossom into one red, and peacock, cobalt and blueberry into one blue. On calendar sites, page colors are now spread between the theme's colors instead: a color halfway between red and orange lands halfway between the theme's red and orange, so different calendars stay different and still wear the theme. This covers Google Calendar, Outlook, Proton Calendar, Fastmail, Yahoo Calendar, Zoho Calendar, Notion Calendar, the calendars in Tuta, HEY and iCloud, and Nextcloud Calendar. Other sites snap as before.
+
 ## 0.4.2 — 2026-11-25
 
 ### Fixed

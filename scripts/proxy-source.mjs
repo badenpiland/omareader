@@ -111,7 +111,8 @@ const MODIFY_CALL = "const modified = modifyHSL(hsl, pole, anotherPole);";
 
 // Every color Dark Reader modifies goes through modifyColorWithCache. Its HSL
 // result is handed to tint.js with the theme's hue list, which rides on the
-// theme options as omareaderHues and is part of the color cache key.
+// theme options as omareaderHues and is part of the color cache key, as is
+// omareaderHueMode.
 export function addThemeHues(source, tintPath = TINT_PATH) {
   if (!source.includes(CACHE_KEYS_START)) {
     throw new Error("Dark Reader themeCacheKeys was not found");
@@ -120,10 +121,10 @@ export function addThemeHues(source, tintPath = TINT_PATH) {
     throw new Error("Dark Reader modifyColorWithCache call was not found once");
   }
   const next = source
-    .replace(CACHE_KEYS_START, `${CACHE_KEYS_START}\n    "omareaderHues",`)
+    .replace(CACHE_KEYS_START, `${CACHE_KEYS_START}\n    "omareaderHues",\n    "omareaderHueMode",`)
     .replace(
       MODIFY_CALL,
-      "const modified = omareaderTintHsl(modifyHSL(hsl, pole, anotherPole), theme.omareaderHues, hsl);",
+      "const modified = omareaderTintHsl(modifyHSL(hsl, pole, anotherPole), theme.omareaderHues, hsl, theme.omareaderHueMode);",
     );
   return `import { tintHsl as omareaderTintHsl } from ${JSON.stringify(tintPath)};\n${next}`;
 }
