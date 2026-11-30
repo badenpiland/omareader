@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hueAnchors, MIN_CHROMA, nearestHue, spreadHue, spreadRgb, oklchToRgb, rgbToOklch, themeHues, tintHsl, tintRgb } from "../src/tint.js";
-import { addNestedDeclarations, addThemeHues } from "./proxy-source.mjs";
+import { addNestedDeclarations, addThemeHues, keepClippedTextBackground, lightenClippedTextGradients } from "./proxy-source.mjs";
 import { spreadsHues } from "../src/spread-sites.js";
 
 const close = (a, b, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
@@ -184,6 +184,33 @@ assert.throws(() => addNestedDeclarations("nothing here"), /iterateCSSRules loop
   assert.equal(wrap(decls), wrapped, "the same wrapper each time, so Dark Reader's caches hold");
   assert.equal(wrap(parent), parent, "style rules pass through");
 }
+
+// A <link> rule whose background can't be read keeps the page's own background
+// when it clips to text (gradient text), instead of turning white with no image.
+const clipped = keepClippedTextBackground(darkReader);
+assert.equal(clipped.split('} else if (shorthand === "background" && !omareaderClipsText(style)) {').length, 2);
+assert.equal(clipped.split('iterate("background-color", "#ffffff");').length, 2);
+assert.throws(() => keepClippedTextBackground("nothing here"), /empty background fallback was not found once/);
+{
+  const body = clipped.slice(0, clipped.indexOf("\n}\n") + 2);
+  const clipsText = new Function(`${body}\nreturn omareaderClipsText;`)();
+  const style = (values) => ({ getPropertyValue: (name) => values[name] || "" });
+  assert.equal(clipsText(style({ "background-clip": "text" })), true);
+  assert.equal(clipsText(style({ "-webkit-background-clip": "text" })), true);
+  assert.equal(clipsText(style({ "background-clip": "border-box, text" })), true);
+  assert.equal(clipsText(style({ "background-clip": "padding-box" })), false);
+  assert.equal(clipsText(style({})), false);
+}
+
+// Gradient text: a clipped gradient's colors are adjusted as text colors.
+const lightened = lightenClippedTextGradients(clipped);
+assert.match(lightened, /function modifyGradientColor\(rgb, theme, omareaderText = false\) \{\r?\n {4}return omareaderText \? modifyForegroundColor\(rgb, theme\) : modifyBackgroundColor\(rgb, theme\);/);
+assert.equal(lightened.split("modifyGradientColor(rgb, theme, omareaderText)").length, 4);
+assert.match(lightened, /pushFilter = null,\r?\n {4}omareaderText = false\r?\n\) \{/);
+assert.match(lightened, /isCancelled,\r?\n {12}pushFilter,\r?\n {12}Boolean\(rule\.style\) && omareaderClipsText\(rule\.style\)\r?\n {8}\);/);
+assert.equal(lightened.split("getBgImageModifier(").length, darkReader.split("getBgImageModifier(").length);
+assert.throws(() => lightenClippedTextGradients(darkReader), /omareaderClipsText\(\) is missing/);
+assert.throws(() => lightenClippedTextGradients(`function omareaderClipsText(){}`), /was not found/);
 const content = readFileSync(new URL("../src/content.js", import.meta.url), "utf8");
 assert.match(content, /omareaderHues: \(palette\.hues \|\| \[\]\)/);
 assert.match(content, /omareaderHueMode: spreadsHues\(location\.href\) \? "spread" : ""/);
