@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hueAnchors, MIN_CHROMA, nearestHue, spreadHue, oklchToRgb, rgbToOklch, themeHues, tintHsl, tintRgb } from "../src/tint.js";
+import { hueAnchors, MIN_CHROMA, nearestHue, spreadHue, spreadRgb, oklchToRgb, rgbToOklch, themeHues, tintHsl, tintRgb } from "../src/tint.js";
 import { addNestedDeclarations, addThemeHues } from "./proxy-source.mjs";
 import { spreadsHues } from "../src/spread-sites.js";
 
@@ -64,7 +64,7 @@ assert.deepEqual(
 );
 const calendar = { tomato: "d50000", tangerine: "f4511e", cherry: "d81b60", peacock: "039be5", cobalt: "4285f4", blueberry: "3f51b5", sage: "33b679", basil: "0b8043" };
 const snapped = Object.fromEntries(Object.entries(calendar).map(([name, hex]) => [name, hueOf(tintRgb(hexRgb(hex), hues))]));
-const spread = Object.fromEntries(Object.entries(calendar).map(([name, hex]) => [name, hueOf(tintRgb(hexRgb(hex), hues, anchors))]));
+const spread = Object.fromEntries(Object.entries(calendar).map(([name, hex]) => [name, hueOf(spreadRgb(hexRgb(hex), hues, anchors))]));
 for (const [a, b] of [["tomato", "tangerine"], ["tomato", "cherry"], ["peacock", "cobalt"], ["peacock", "blueberry"], ["sage", "basil"]]) {
   assert.ok(gap(snapped[a], snapped[b]) < 1, `${a} and ${b} snap together`);
   assert.ok(gap(spread[a], spread[b]) > 5, `${a} and ${b} stay apart: ${spread[a]} vs ${spread[b]}`);
@@ -72,7 +72,7 @@ for (const [a, b] of [["tomato", "tangerine"], ["tomato", "cherry"], ["peacock",
 // A named hue still lands on the theme's own color, and lightness holds.
 close(spreadHue(rgbToOklch([0, 0, 1]).H, anchors).H, rgbToOklch(hexRgb("7aa2f7")).H, 0.01);
 close(spreadHue(rgbToOklch([1, 0, 0]).H, anchors).H, rgbToOklch(hexRgb("f7768e")).H, 0.01);
-close(rgbToOklch(tintRgb(hexRgb("039be5"), hues, anchors)).L, rgbToOklch(hexRgb("039be5")).L);
+close(rgbToOklch(spreadRgb(hexRgb("039be5"), hues, anchors)).L, rgbToOklch(hexRgb("039be5")).L);
 // Hues come out in the same order they went in.
 let last = -1;
 let turns = 0;
@@ -84,15 +84,36 @@ for (let h = 0; h < 360; h += 5) {
   last = out;
 }
 assert.ok(turns <= 1, "spread hues go round once");
-// Too few colors, or colors out of order, fall back to snapping.
+// Too few colors, or colors out of order, have no anchors.
 assert.equal(hueAnchors("f7768e"), null);
 assert.equal(hueAnchors("f7768e,7aa2f7,9ece6a"), null, "out of order");
 assert.equal(hueAnchors("7aa2f7,f7768e,9ece6a"), null, "a blue named red");
-assert.deepEqual(tintHsl(hsl, "f7768e,7aa2f7,9ece6a", hsl, "spread"), tintHsl(hsl, "f7768e,7aa2f7,9ece6a", hsl));
+// Such a theme still keeps calendars apart. Greek Noir names an orange green
+// and a sage blue; snapping made every Google Calendar green one sage.
+{
+  const greekNoir = "aeab94,f0913a,757864,f25623,7b837b,88a57d,f56e0f";
+  const noirHues = themeHues(greekNoir);
+  assert.equal(hueAnchors(greekNoir), null);
+  const greens = ["33b679", "0b8043", "7cb342", "009688", "039be5", "4285f4"];
+  const snappedGreens = greens.map((hex) => hueOf(tintRgb(hexRgb(hex), noirHues)));
+  const spreadGreens = greens.map((hex) => hueOf(spreadRgb(hexRgb(hex), noirHues, null)));
+  const spreadOf = (list) => Math.max(...list) - Math.min(...list);
+  assert.ok(spreadOf(snappedGreens) < 1, "snapping puts them on one hue");
+  assert.ok(spreadOf(spreadGreens) > 40, `spread keeps them apart: ${spreadGreens}`);
+  // Each still moves toward the theme.
+  greens.forEach((hex, index) => {
+    const own = hueOf(hexRgb(hex));
+    const target = snappedGreens[index];
+    assert.ok(gap(spreadGreens[index], target) < gap(own, target), hex);
+  });
+  const sample = { h: 200, s: 0.97, l: 0.45, a: 1 };
+  assert.notDeepEqual(tintHsl(sample, greekNoir, sample, "spread"), tintHsl(sample, greekNoir, sample));
+}
 assert.notDeepEqual(tintHsl({ h: 200, s: 0.97, l: 0.45, a: 1 }, tokyo, { h: 200, s: 0.97, l: 0.45, a: 1 }, "spread"),
   tintHsl({ h: 200, s: 0.97, l: 0.45, a: 1 }, tokyo, { h: 200, s: 0.97, l: 0.45, a: 1 }));
 // Grays stay gray in spread mode too.
-assert.equal(tintRgb(gray, hues, anchors), gray);
+assert.equal(spreadRgb(gray, hues, anchors), gray);
+assert.equal(spreadRgb(gray, hues, null), gray);
 
 // Which pages spread.
 for (const url of [

@@ -198,16 +198,38 @@ export function spreadHue(H, pairs) {
 }
 
 // One sRGB color, channels 0 to 1, in the theme's hues.
-// With anchors from hueAnchors, hues are spread between the theme's colors
-// rather than snapped to the nearest one.
-export function tintRgb(rgb, hues, anchors = null) {
+export function tintRgb(rgb, hues) {
+  const color = rgbToOklch(rgb);
+  if (color.C < MIN_CHROMA || !hues.length) {
+    return rgb;
+  }
+  const target = nearestHue(color, hues);
+  const C = color.C + (target.C - color.C) * CHROMA_PULL;
+  return oklchToRgb({ L: color.L, C, H: target.H });
+}
+
+// Spread mode moves a color only part of the way to its theme color, so two
+// calendars that differ by a few degrees still differ. With anchors, the
+// target already keeps page hues apart and the color goes most of the way.
+// Without them (a theme whose colors don't match their names), it goes to
+// the nearest theme color less than half way. Chroma is pulled more gently
+// than in snap mode, since it is the other way calendars tell colors apart.
+export const SPREAD_SHARE = 0.7;
+export const NEAREST_SHARE = 0.4;
+export const SPREAD_CHROMA_PULL = 0.3;
+
+const signedGap = (from, to) => ((((to - from) % 360) + 540) % 360) - 180;
+
+export function spreadRgb(rgb, hues, anchors) {
   const color = rgbToOklch(rgb);
   if (color.C < MIN_CHROMA || !hues.length) {
     return rgb;
   }
   const target = anchors ? spreadHue(color.H, anchors) : nearestHue(color, hues);
-  const C = color.C + (target.C - color.C) * CHROMA_PULL;
-  return oklchToRgb({ L: color.L, C, H: target.H });
+  const share = anchors ? SPREAD_SHARE : NEAREST_SHARE;
+  const H = (color.H + share * signedGap(color.H, target.H) + 360) % 360;
+  const C = color.C + (target.C - color.C) * SPREAD_CHROMA_PULL * share;
+  return oklchToRgb({ L: color.L, C, H });
 }
 
 function hslToRgb({ h, s, l }) {
@@ -251,7 +273,7 @@ export function tintHsl(hsl, list, source, mode) {
     return hsl;
   }
   const rgb = hslToRgb(hsl);
-  const next = tintRgb(rgb, hues, mode === "spread" ? hueAnchors(list) : null);
+  const next = mode === "spread" ? spreadRgb(rgb, hues, hueAnchors(list)) : tintRgb(rgb, hues);
   if (next === rgb) {
     return hsl;
   }
