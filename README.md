@@ -81,10 +81,7 @@ rm -f ~/.config/google-chrome/NativeMessagingHosts/com.bhp.omareader.json
 
 ## Privacy
 
-Omareader reads and restyles the pages you visit, which is why it asks for access to all sites. It sends no page data anywhere. Once a day it fetches two files, without cookies:
-
-- Dark Reader's [site-fix list](https://github.com/darkreader/darkreader/blob/92637d8c3fbb210853c005e3f25dbbec46dd21fc/src/config/dynamic-theme-fixes.config), pinned to a known commit. Remote images and imports are stripped from it. Turn this off in the popup.
-- This repo's [releases](https://github.com/badenpiland/omareader/releases), to tell you about updates.
+Omareader reads and restyles the pages you visit, which is why it asks for access to all sites. It sends no page data anywhere. Dark Reader's site-fix list is bundled locally with remote images and imports stripped out. Once a day Omareader checks this repo's [releases](https://github.com/badenpiland/omareader/releases), without cookies, to tell you about updates.
 
 ## Limitations
 

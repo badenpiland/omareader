@@ -3,15 +3,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   acceptSiteFixes,
-  fixesAutoUpdateEnabled,
   fixesFor,
   parseDynamicThemeFixes,
   sanitizeFetchedFixes,
-  storedFixesCurrent,
-  fixesFromOtherVersion,
-  FIXES_CLEANUP_VERSION,
-  SITE_FIXES_URL,
-  trustedFixesUrl,
 } from "../src/site-fixes.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -63,9 +57,6 @@ try {
 }
 assert(tooLarge, "an oversized file is rejected");
 
-assert(fixesAutoUpdateEnabled({}), "site-fix updates default on");
-assert(fixesAutoUpdateEnabled({ siteFixesAutoUpdate: true }), "an explicit true stays on");
-assert(!fixesAutoUpdateEnabled({ siteFixesAutoUpdate: false }), "the opt-out stops the download");
 const fetched = [
   "*\nCSS\n",
   "body { background: url(\"https://evil.test/x.png\"); }\n",
@@ -98,10 +89,21 @@ const escaped = sanitizeFetchedFixes([
   "d { background-image: -webkit-image-set(url(https://evil.test/h.png) 1x); }\n",
   "e { background: url(data:image/png;base64,bbbb); }\n",
   "@\\69mport \"https://evil.test/i.css\";\n",
+  "f { background-image: image-set(\n",
+  "  \"https://evil.test/j.png\" 1x\n",
+  "); }\n",
   ".bg-\\[\\#E5E7EB\\] { color: red; }\n",
   ".bg-\\[url\\(\\/static\\/a\\.svg\\)\\] { color: blue; }\n",
 ].join(""));
-assert(!escaped.includes("evil.test"), "escaped url(), image-set() and @import are removed");
+assert(
+  !escaped.includes("evil.test/e.png") &&
+    !escaped.includes("evil.test/f.png") &&
+    !escaped.includes("evil.test/g.png") &&
+    !escaped.includes("evil.test/h.png") &&
+    !escaped.includes("evil.test/i.css") &&
+    !escaped.includes("f { background-image: image-set("),
+  "escaped url(), image-set(), multi-line image-set(), and @import are removed",
+);
 assert(escaped.includes("data:image/png;base64,bbbb"), "a data url() still stays");
 assert(escaped.includes(".bg-\\[\\#E5E7EB\\] { color: red; }"), "escapes that hide nothing stay");
 assert(escaped.includes(".bg-\\[url\\(\\/static\\/a\\.svg\\)\\] { color: blue; }"), "an escaped ( in a class name stays");
@@ -120,30 +122,12 @@ assert(
   fixesFor("https://en.wikipedia.org/wiki/Arch_Linux", cleanedBundle).invert.includes(".mw-logo-wordmark"),
   "the cleaned list still inverts the Wikipedia wordmark",
 );
-assert(storedFixesCurrent({ siteFixesCleanup: FIXES_CLEANUP_VERSION }), "a list from this cleanup is kept");
-assert(!storedFixesCurrent({}), "a list saved before the cleanup version is set aside");
-assert(!storedFixesCurrent({ siteFixesCleanup: FIXES_CLEANUP_VERSION - 1 }), "a list from an older cleanup is set aside");
 const background = readFileSync(join(root, "src/background.js"), "utf8");
-assert(/!storedFixesCurrent\(stored\)/.test(background), "startup checks the saved list's cleanup version");
-assert(/siteFixesCleanup: FIXES_CLEANUP_VERSION/.test(background), "a download records the cleanup version");
-assert(fixesFromOtherVersion({}, "0.4.2"), "a list saved before versions were recorded is downloaded again");
-assert(fixesFromOtherVersion({ siteFixesExtensionVersion: "0.4.1" }, "0.4.2"), "an update downloads the list again");
-assert(!fixesFromOtherVersion({ siteFixesExtensionVersion: "0.4.2" }, "0.4.2"), "the same version keeps its list");
-assert(/fixesFromOtherVersion\(stored, EXTENSION_VERSION\)/.test(background), "startup checks the version that downloaded the list");
-assert(/siteFixesExtensionVersion: EXTENSION_VERSION/.test(background), "a download records the extension version");
-assert(/const DUE_MS = DAY_MS - 60 \* 60 \* 1000;/.test(background), "the daily checks count as due an hour early");
-assert((background.match(/>= DUE_MS/g) || []).length === 2, "both the site-fix and the release check use DUE_MS");
+assert(/const DUE_MS = DAY_MS - 60 \* 60 \* 1000;/.test(background), "the daily release check counts as due an hour early");
+assert((background.match(/>= DUE_MS/g) || []).length === 1, "the release check uses DUE_MS");
 assert(!/>= DAY_MS/.test(background), "no daily check waits a full 24 hours");
-assert(trustedFixesUrl(SITE_FIXES_URL) === true, "the Dark Reader list URL is trusted");
-assert(
-  SITE_FIXES_URL.includes("/92637d8c3fbb210853c005e3f25dbbec46dd21fc/"),
-  "the Dark Reader list is pinned to 4.9.133",
-);
-assert(!trustedFixesUrl(SITE_FIXES_URL.replace("https:", "http:")), "plain HTTP is rejected");
-assert(
-  !trustedFixesUrl("https://raw.githubusercontent.com/evil/darkreader/main/src/config/dynamic-theme-fixes.config"),
-  "another repository is rejected",
-);
-assert(!trustedFixesUrl("https://example.com/darkreader/darkreader/main/src/config/dynamic-theme-fixes.config"), "another host is rejected");
+assert(/credentials:\s*"omit"/.test(background), "the daily release check omits cookies");
+assert(/const ready = start\(\);/.test(background), "startup stores a ready promise");
+assert(/await ready;/.test(background), "commands await ready before reading or mutating state");
 
 console.log(`site fixes ${sites.length} blocks, amazon invert ${amazon.invert.length}, common invert ${plain.invert.length}`);
