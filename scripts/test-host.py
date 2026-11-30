@@ -459,6 +459,45 @@ def test_hues():
     print("theme hues published")
 
 
+def test_current_created_after_start():
+    with tempfile.TemporaryDirectory() as tmp:
+        state = Path(tmp) / "omarchy"
+        state.mkdir()
+        env = os.environ.copy()
+        env["OMAREADER_STATE_DIR"] = str(state)
+        proc = subprocess.Popen(
+            [str(HOST)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+            bufsize=0,
+        )
+        try:
+            first = read_message(proc.stdout)
+            assert first["type"] == "error", first
+            current = state / "current"
+            current.mkdir()
+            write_theme(current, "nord", "#2e3440", "#eceff4", "dark")
+
+            deadline = time.monotonic() + 3
+            seen = first
+            while time.monotonic() < deadline:
+                if select_ready(proc.stdout):
+                    seen = read_message(proc.stdout)
+                    if seen.get("type") == "palette":
+                        break
+                else:
+                    time.sleep(0.05)
+            assert seen["type"] == "palette", seen
+            assert seen["theme"] == "nord", seen
+            assert seen["background"] == "#2e3440", seen
+        finally:
+            proc.kill()
+            proc.wait(timeout=2)
+    print("missing current dir watched")
+
+
 def main():
     test_dump_matches_live_theme()
     test_swap_pushes_a_new_palette()
@@ -470,6 +509,7 @@ def main():
     test_deep_json_still_answers_hello()
     test_font()
     test_hues()
+    test_current_created_after_start()
 
 
 if __name__ == "__main__":

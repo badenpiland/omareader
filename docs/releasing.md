@@ -9,8 +9,8 @@
    scripts/pack.sh
    ```
 
-   `scripts/pack.sh` writes `release/omareader.crx` and `release/omareader.crx.sha256`.
-3. Publish a GitHub release tagged `vX.Y.Z` with both files attached. `install.sh` refuses to install when the `.sha256` file is missing.
+   `scripts/pack.sh` writes `release/omareader.crx`, `release/omareader.crx.sha256`, `release/omareader-host`, and `release/omareader-host.sha256`.
+3. Publish a GitHub release tagged `vX.Y.Z` with all four files attached. `install.sh` refuses to install when a `.sha256` file is missing.
 4. Comment on the Omarchy suggestion, [omacom/omarchy discussion 14632](https://github.com/omacom/omarchy/discussions/14632), with the version, the install command, and any behavior change that matters for inclusion. Correct the original post if a claim there is no longer true.
 
 ## Signing key

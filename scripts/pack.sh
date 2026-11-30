@@ -36,9 +36,19 @@ for required in \
   "$ROOT/dist/page-proxy.js" \
   "$ROOT/dist/early.css" \
   "$ROOT/dist/background.js" \
+  "$ROOT/dist/commands.js" \
   "$ROOT/dist/dark-reader.js" \
+  "$ROOT/dist/reconnect-delay.js" \
   "$ROOT/dist/extension-page.js" \
+  "$ROOT/dist/host-message.js" \
   "$ROOT/dist/site-fixes.js" \
+  "$ROOT/dist/theme-fetch.js" \
+  "$ROOT/dist/update-notice.js" \
+  "$ROOT/dist/font.js" \
+  "$ROOT/dist/site-name.js" \
+  "$ROOT/dist/popup.js" \
+  "$ROOT/dist/popup.html" \
+  "$ROOT/dist/popup.css" \
   "$ROOT/dist/dynamic-theme-fixes.config"
 do
   if [[ ! -f "$required" ]]; then
@@ -72,6 +82,8 @@ rm -f "$ROOT/dist.pem"
 
 mkdir -p "$ROOT/release"
 mv "$ROOT/dist.crx" "$ROOT/release/omareader.crx"
-# Hash from inside release/ so the published .sha256 names omareader.crx, not a local path.
+install -m 755 "$ROOT/host/omareader-host" "$ROOT/release/omareader-host"
+# Hash from inside release/ so the published .sha256 files name the release assets, not local paths.
 (cd "$ROOT/release" && sha256sum omareader.crx) | tee "$ROOT/release/omareader.crx.sha256"
+(cd "$ROOT/release" && sha256sum omareader-host) | tee "$ROOT/release/omareader-host.sha256"
 echo "Packed $ROOT/release/omareader.crx ($EXT_ID)"

@@ -209,7 +209,9 @@ mkdir -p "$picker_home/.config/brave-work/Default/Extensions/mhglniaepbokfgnpeen
 : > "$picker_home/.config/brave-plain/Local State"
 XDG_DATA_HOME="$picker_home/.local/share" run_install "$picker_home" "$GOOD_URL" brave-pick.desktop >/tmp/omareader-install-picker2.out
 test -f "$picker_home/.config/brave-work/External Extensions/$EXT_JSON"
+test -f "$picker_home/.config/brave-work/NativeMessagingHosts/$HOST_JSON"
 test ! -e "$picker_home/.config/brave-plain/External Extensions"
+test ! -e "$picker_home/.config/brave-plain/NativeMessagingHosts"
 grep -q "Also updated the browser using $picker_home/.config/brave-work" /tmp/omareader-install-picker2.out
 
 # OMAREADER_BROWSER names the browser outright.
@@ -250,6 +252,8 @@ echo "quoted home json checked"
 
 printf 'remote-crx\n' > "$WORK/remote-crx-body"
 REMOTE_SHA="$(sha256sum "$WORK/remote-crx-body" | cut -d' ' -f1)"
+printf '#!/usr/bin/env python3\n' > "$WORK/remote-host-body"
+REMOTE_HOST_SHA="$(sha256sum "$WORK/remote-host-body" | cut -d' ' -f1)"
 REMOTE_SRC="$WORK/remote-src"
 mkdir -p "$REMOTE_SRC"
 cp "$ROOT/install.sh" "$REMOTE_SRC/install.sh"
@@ -289,14 +293,17 @@ case "$url" in
   *api.github.com/repos/badenpiland/omareader/releases/latest*)
     printf '%s\n' '{"tag_name":"v9.9.9"}' | write_out
     ;;
-  */host/omareader-host)
-    printf '%s\n' '#!/usr/bin/env python3' | write_out
+  */releases/download/*/omareader-host.sha256)
+    printf '%s  omareader-host\n' "${OMAREADER_CURL_HOST_SHA:?}" | write_out
+    ;;
+  */releases/download/*/omareader-host)
+    printf '#!/usr/bin/env python3\n' | write_out
     ;;
   */package.json)
     version="${OMAREADER_CURL_VERSION:-9.9.9}"
     printf '{"version":"%s"}\n' "$version" | write_out
     ;;
-  *.sha256)
+  *omareader.crx.sha256)
     printf '%s  omareader.crx\n' "${OMAREADER_CURL_SHA:?}" | write_out
     ;;
   *omareader.crx)
@@ -331,6 +338,7 @@ run_remote() {
     OMAREADER_CURL_LOG="$WORK/curl.log" \
     OMAREADER_MKTEMP_LOG="$WORK/mktemp.log" \
     OMAREADER_CURL_SHA="$REMOTE_SHA" \
+    OMAREADER_CURL_HOST_SHA="$REMOTE_HOST_SHA" \
     PATH="$CURL_BIN:$BIN:$PATH" \
     "$@" \
     "$REMOTE_SRC/install.sh"
@@ -339,8 +347,10 @@ run_remote() {
 remote_home="$WORK/home-remote"
 run_remote "$remote_home" >/tmp/omareader-install-remote.out
 grep -q "api.github.com/repos/badenpiland/omareader/releases/latest" "$WORK/curl.log"
-grep -q "/v9.9.9/host/omareader-host" "$WORK/curl.log"
+grep -q "/releases/download/v9.9.9/omareader-host" "$WORK/curl.log"
+grep -q "/releases/download/v9.9.9/omareader-host.sha256" "$WORK/curl.log"
 grep -q "/releases/download/v9.9.9/omareader.crx" "$WORK/curl.log"
+cmp "$WORK/remote-host-body" "$remote_home/.local/share/omareader/omareader-host"
 cmp "$WORK/remote-crx-body" "$remote_home/.local/share/omareader/omareader.crx"
 test -s "$WORK/mktemp.log"
 while IFS= read -r tmpdir; do
@@ -349,11 +359,20 @@ done < "$WORK/mktemp.log"
 
 ref_home="$WORK/home-ref"
 run_remote "$ref_home" env OMAREADER_REF=v9.9.9 >/tmp/omareader-install-ref.out
-grep -q "/v9.9.9/host/omareader-host" "$WORK/curl.log"
+grep -q "/releases/download/v9.9.9/omareader-host" "$WORK/curl.log"
 if grep -q "api.github.com" "$WORK/curl.log"; then
   echo "explicit ref still called the releases API" >&2
   exit 1
 fi
+
+bad_host_home="$WORK/home-bad-host"
+set +e
+run_remote "$bad_host_home" env OMAREADER_REF=v9.9.9 OMAREADER_CURL_HOST_SHA=0000000000000000000000000000000000000000000000000000000000000000 >/tmp/omareader-install-bad-host.out 2>/tmp/omareader-install-bad-host.err
+status=$?
+set -e
+test "$status" -ne 0
+grep -q "Checksum mismatch" /tmp/omareader-install-bad-host.err
+test ! -e "$bad_host_home/.local/share/omareader/omareader-host"
 
 mismatch_home="$WORK/home-mismatch"
 set +e
@@ -380,6 +399,7 @@ done < "$WORK/mktemp.log"
 
 # The published checksum names the file only, so it carries no local path.
 grep -qF '(cd "$ROOT/release" && sha256sum omareader.crx)' "$ROOT/scripts/pack.sh"
+grep -qF '(cd "$ROOT/release" && sha256sum omareader-host)' "$ROOT/scripts/pack.sh"
 if grep -qF 'sha256sum "$ROOT/release/omareader.crx"' "$ROOT/scripts/pack.sh"; then
   echo "pack.sh hashes an absolute path into the published .sha256" >&2
   exit 1
