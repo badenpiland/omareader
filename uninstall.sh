@@ -7,8 +7,9 @@ HOST_NAME="com.bhp.omareader"
 EXT_ID="mhglniaepbokfgnpeennihlifandcgjh"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 SHARE="$HOME/.local/share/omareader"
-CHROME_SHARE="/usr/share/omareader"
-CHROME_EXT="/usr/share/google-chrome/extensions/${EXT_ID}.json"
+# OMAREADER_SYSROOT prefixes the system paths below, for tests only.
+SYSROOT="${OMAREADER_SYSROOT:-}"
+PACKAGES=(omareader-bin omareader)
 
 removed=0
 
@@ -34,16 +35,56 @@ shopt -u nullglob
 
 remove "$SHARE"
 
+# Files outside the home folder: the Chrome copy install.sh puts there with
+# sudo, and what the omareader-bin package installs. Files a package owns are
+# left for the package manager.
+system_paths=()
+shopt -s nullglob
+for path in \
+  "$SYSROOT/usr/share/google-chrome/extensions/${EXT_ID}.json" \
+  "$SYSROOT/usr/share/chromium/extensions/${EXT_ID}.json" \
+  "$SYSROOT/usr/share/microsoft-edge/extensions/${EXT_ID}.json" \
+  "$SYSROOT"/etc/chromium/native-messaging-hosts/"${HOST_NAME}"*.json \
+  "$SYSROOT"/etc/opt/chrome/native-messaging-hosts/"${HOST_NAME}"*.json \
+  "$SYSROOT"/etc/opt/edge/native-messaging-hosts/"${HOST_NAME}"*.json \
+  "$SYSROOT/usr/share/omareader" \
+  "$SYSROOT/usr/lib/omareader"
+do
+  if [[ -e "$path" || -L "$path" ]]; then
+    system_paths+=("$path")
+  fi
+done
+shopt -u nullglob
+
+installed_package=""
+if command -v pacman >/dev/null 2>&1; then
+  for package in "${PACKAGES[@]}"; do
+    if pacman -Qq "$package" >/dev/null 2>&1; then
+      installed_package="$package"
+      break
+    fi
+  done
+fi
+
+loose_paths=()
+for path in "${system_paths[@]}"; do
+  if [[ -n "$installed_package" ]] && pacman -Qqo "$path" >/dev/null 2>&1; then
+    continue
+  fi
+  loose_paths+=("$path")
+done
+
 system_accepted() {
   local choice
   case "${OMAREADER_SYSTEM:-ask}" in
     yes) return 0 ;;
     no) return 1 ;;
   esac
-  if [[ ! -r /dev/tty ]]; then
+  # -r passes without a terminal too, so open it to be sure.
+  if ! { : </dev/tty; } 2>/dev/null; then
     return 1
   fi
-  printf '%s' "Omareader is in Google Chrome's system folder. Use sudo to remove it? [y/N] " >/dev/tty
+  printf '%s' "Omareader has files in system folders. Use sudo to remove them? [y/N] " >/dev/tty
   if ! IFS= read -r choice </dev/tty; then
     return 1
   fi
@@ -53,18 +94,29 @@ system_accepted() {
   esac
 }
 
-if [[ -e "$CHROME_EXT" || -e "$CHROME_SHARE" ]]; then
-  if system_accepted; then
-    sudo rm -rf -- "$CHROME_EXT" "$CHROME_SHARE"
-    echo "Removed $CHROME_EXT and $CHROME_SHARE"
+left=0
+if [[ "${#loose_paths[@]}" -gt 0 ]]; then
+  if system_accepted && sudo rm -rf -- "${loose_paths[@]}"; then
+    printf 'Removed %s\n' "${loose_paths[@]}"
     removed=$((removed + 1))
   else
-    echo "Omareader is still in Google Chrome's system folder. To remove it, run:"
-    echo "sudo rm -rf ${CHROME_EXT} ${CHROME_SHARE}"
+    echo "Omareader still has files in system folders. To remove them, run:"
+    printf 'sudo rm -rf'
+    printf ' %q' "${loose_paths[@]}"
+    printf '\n'
+    left=1
   fi
 fi
 
-if [[ "$removed" -eq 0 ]]; then
+if [[ -n "$installed_package" ]]; then
+  echo "The ${installed_package} package also installs Omareader for every browser. To remove it, run:"
+  echo "sudo pacman -R ${installed_package}"
+  left=1
+fi
+
+if [[ "$left" -eq 1 ]]; then
+  echo "Restart your browser once that is done."
+elif [[ "$removed" -eq 0 ]]; then
   echo "Omareader's installer files were not found. Nothing to remove."
 else
   echo "Omareader uninstalled. Restart your browser to finish."

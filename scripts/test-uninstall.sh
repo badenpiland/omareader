@@ -63,3 +63,78 @@ run "$ROOT/uninstall.sh" >"$WORK/out2"
 grep -q "Nothing to remove" "$WORK/out2"
 
 echo "uninstall checked"
+
+# System folders: the Chrome copy and an omareader-bin package.
+SYSROOT="$WORK/root"
+EXT_SYS=(
+  "usr/share/google-chrome/extensions/$EXT_JSON"
+  "usr/share/chromium/extensions/$EXT_JSON"
+  "usr/share/microsoft-edge/extensions/$EXT_JSON"
+  "etc/chromium/native-messaging-hosts/$HOST_JSON"
+  "etc/opt/chrome/native-messaging-hosts/com.bhp.omareader.pkg.json"
+  "etc/opt/edge/native-messaging-hosts/$HOST_JSON"
+  "usr/lib/omareader/omareader-host"
+  "usr/share/omareader/omareader.crx"
+)
+seed_system() {
+  rm -rf "$SYSROOT"
+  local rel
+  for rel in "${EXT_SYS[@]}"; do
+    mkdir -p "$SYSROOT/$(dirname -- "$rel")"
+    printf '{}\n' > "$SYSROOT/$rel"
+  done
+  printf '{}\n' > "$SYSROOT/usr/share/chromium/extensions/other.json"
+}
+cat > "$BIN/sudo-run" <<'EOS'
+#!/bin/bash
+printf '%s\n' sudo-called >> "${OMAREADER_SUDO_LOG:?}"
+exec "$@"
+EOS
+chmod +x "$BIN/sudo-run"
+
+# Not packaged, no terminal: print the command, touch nothing.
+seed_system
+rm -f "$WORK/sudo-called"
+run env OMAREADER_SYSROOT="$SYSROOT" OMAREADER_SYSTEM=ask "$ROOT/uninstall.sh" </dev/null >"$WORK/out3" 2>"$WORK/err3"
+test ! -s "$WORK/err3"
+grep -q "^sudo rm -rf .*usr/share/chromium/extensions/$EXT_JSON" "$WORK/out3"
+grep -q "etc/opt/chrome/native-messaging-hosts/com.bhp.omareader.pkg.json" "$WORK/out3"
+test -f "$SYSROOT/usr/share/chromium/extensions/$EXT_JSON"
+test ! -e "$WORK/sudo-called"
+
+# Not packaged, accepted: removed with sudo.
+mkdir -p "$WORK/bin-sudo"
+ln -sf "$BIN/sudo-run" "$WORK/bin-sudo/sudo"
+run env PATH="$WORK/bin-sudo:$PATH" OMAREADER_SYSROOT="$SYSROOT" OMAREADER_SYSTEM=yes "$ROOT/uninstall.sh" >"$WORK/out4"
+for rel in "${EXT_SYS[@]}"; do
+  test ! -e "$SYSROOT/$rel"
+done
+test ! -e "$SYSROOT/usr/lib/omareader"
+test -f "$SYSROOT/usr/share/chromium/extensions/other.json"
+test -f "$WORK/sudo-called"
+grep -q "Omareader uninstalled" "$WORK/out4"
+
+# Packaged: point at pacman -R and leave the package's files alone.
+seed_system
+rm -f "$WORK/sudo-called"
+mkdir -p "$WORK/bin-pacman"
+cat > "$WORK/bin-pacman/pacman" <<'EOS'
+#!/bin/bash
+case "$1" in
+  -Qq) [[ "$2" == omareader-bin ]] ;;
+  -Qqo) [[ "$2" != */usr/share/google-chrome/* ]] ;;
+  *) exit 1 ;;
+esac
+EOS
+chmod +x "$WORK/bin-pacman/pacman"
+run env PATH="$WORK/bin-pacman:$WORK/bin-sudo:$PATH" OMAREADER_SYSROOT="$SYSROOT" OMAREADER_SYSTEM=yes "$ROOT/uninstall.sh" >"$WORK/out5"
+grep -q "sudo pacman -R omareader-bin" "$WORK/out5"
+test -f "$SYSROOT/usr/share/chromium/extensions/$EXT_JSON"
+test -f "$SYSROOT/usr/lib/omareader/omareader-host"
+test ! -e "$SYSROOT/usr/share/google-chrome/extensions/$EXT_JSON"
+if grep -q "Omareader uninstalled" "$WORK/out5"; then
+  echo "said uninstalled while the package is still installed" >&2
+  exit 1
+fi
+
+echo "uninstall system folders checked"

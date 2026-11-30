@@ -73,7 +73,7 @@ The popup shows when a new version is out. Run the install command again and res
 curl -fsSL https://raw.githubusercontent.com/badenpiland/omareader/main/uninstall.sh | bash
 ```
 
-Then restart your browser. It removes Omareader from every browser the installer added it to. For Chrome, it asks for `sudo` once.
+Then restart your browser. It removes Omareader from every browser the installer added it to. For Chrome, it asks for `sudo` once. If you installed the `omareader-bin` package, it tells you to remove that with `pacman`.
 
 ## Privacy
 
