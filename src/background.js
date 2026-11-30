@@ -1,15 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {
-  acceptSiteFixes,
-  FIXES_CLEANUP_VERSION,
-  fixesAutoUpdateEnabled,
-  fixesFor,
-  fixesFromOtherVersion,
-  sanitizeFetchedFixes,
-  SITE_FIXES_URL,
-  storedFixesCurrent,
-  trustedFixesUrl,
-} from "./site-fixes.js";
+import { acceptSiteFixes, fixesFor } from "./site-fixes.js";
 import { RECONNECT_MIN_MS, nextDelay } from "./reconnect-delay.js";
 import { decideDarkReaderPrompt } from "./dark-reader.js";
 import { fromExtensionPage } from "./extension-page.js";
@@ -35,7 +25,6 @@ const RETRY_MS = 6 * 60 * 60 * 1000;
 // yet due and waited another day. Counting a download as due an hour early
 // keeps the checks daily.
 const DUE_MS = DAY_MS - 60 * 60 * 1000;
-const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 
 const clients = new Set();
 const pageUrls = new WeakMap();
@@ -51,9 +40,6 @@ let reconnectDelay = RECONNECT_MIN_MS;
 let darkReaderPrompt = false;
 let darkReaderKnown = false;
 let sites = null;
-let fixesText = "";
-let siteFixesAutoUpdate = true;
-let refreshTask = null;
 let updateVersion = "";
 let updateChecked = false;
 let updateTask = null;
@@ -69,7 +55,6 @@ function snapshot() {
     hostError,
     darkReaderPrompt,
     darkReaderKnown,
-    siteFixesAutoUpdate,
     updateVersion,
     updateChecked,
   };
@@ -104,23 +89,6 @@ function broadcast() {
   }
 }
 
-function applyFixesText(text) {
-  const next = acceptSiteFixes(text);
-  const changed = text !== fixesText;
-  sites = next;
-  fixesText = text;
-  return changed;
-}
-
-function fixesDue(stored, now) {
-  const fetchedAt = Number(stored.siteFixesFetchedAt) || 0;
-  const attemptAt = Number(stored.siteFixesAttemptAt) || 0;
-  if (!fetchedAt) {
-    return now - attemptAt >= RETRY_MS;
-  }
-  return now - fetchedAt >= DUE_MS && now - attemptAt >= RETRY_MS;
-}
-
 async function bundledFixesText() {
   const response = await fetch(chrome.runtime.getURL("dynamic-theme-fixes.config"));
   if (!response.ok) {
@@ -130,51 +98,12 @@ async function bundledFixesText() {
 }
 
 async function loadFixes() {
-  const stored = await chrome.storage.local.get({
-    siteFixesText: "",
-    siteFixesFetchedAt: 0,
-    siteFixesAttemptAt: 0,
-    siteFixesAutoUpdate: true,
-    siteFixesCleanup: 0,
-    siteFixesExtensionVersion: "",
-  });
-  siteFixesAutoUpdate = fixesAutoUpdateEnabled(stored);
-  let applied = false;
-  if (fixesFromOtherVersion(stored, EXTENSION_VERSION)) {
-    // First start after an update: download the list now. The saved one
-    // stays in use until the new one arrives.
-    await chrome.storage.local.set({ siteFixesFetchedAt: 0, siteFixesAttemptAt: 0 });
-    stored.siteFixesFetchedAt = 0;
-    stored.siteFixesAttemptAt = 0;
-  }
-  if (stored.siteFixesText && !storedFixesCurrent(stored)) {
-    // An older cleanup saved this list. Use the bundled one, and download
-    // again now instead of waiting out the day.
-    await chrome.storage.local.set({ siteFixesText: "", siteFixesFetchedAt: 0, siteFixesAttemptAt: 0 });
-    stored.siteFixesFetchedAt = 0;
-    stored.siteFixesAttemptAt = 0;
-  } else {
-    try {
-      applyFixesText(stored.siteFixesText);
-      applied = true;
-    } catch {
-      // The saved list is unusable. The bundled file is the fallback.
-    }
-  }
-  if (!applied) {
-    try {
-      applyFixesText(await bundledFixesText());
-    } catch {
-      sites = null;
-      fixesText = "";
-    }
-  }
-  if (fixesDue(stored, Date.now())) {
-    void refreshFixes();
+  try {
+    sites = acceptSiteFixes(await bundledFixesText());
+  } catch {
+    sites = null;
   }
 }
-
-const MAX_SITE_FIX_BYTES = 3 * 1024 * 1024;
 
 async function readCappedText(response, maxBytes, tooLarge) {
   const declared = Number(response.headers.get("content-length"));
@@ -213,54 +142,6 @@ async function readCappedText(response, maxBytes, tooLarge) {
     offset += chunk.byteLength;
   }
   return new TextDecoder().decode(bytes);
-}
-
-async function refreshFixes() {
-  if (refreshTask) {
-    return refreshTask;
-  }
-  refreshTask = (async () => {
-    const attemptAt = Date.now();
-    try {
-      const stored = await chrome.storage.local.get({
-        siteFixesFetchedAt: 0,
-        siteFixesAttemptAt: 0,
-        siteFixesAutoUpdate: true,
-      });
-      siteFixesAutoUpdate = fixesAutoUpdateEnabled(stored);
-      if (!siteFixesAutoUpdate || !fixesDue(stored, attemptAt)) {
-        return;
-      }
-      await chrome.storage.local.set({ siteFixesAttemptAt: attemptAt });
-      const response = await fetch(SITE_FIXES_URL, { cache: "no-store", redirect: "follow" });
-      if (!response.ok || !trustedFixesUrl(response.url)) {
-        throw new Error("Site-fix download was rejected");
-      }
-      const text = sanitizeFetchedFixes(
-        await readCappedText(response, MAX_SITE_FIX_BYTES, "Site fixes are empty or too large"),
-      );
-      const changed = applyFixesText(text);
-      await chrome.storage.local.set({
-        siteFixesText: text,
-        siteFixesFetchedAt: Date.now(),
-        siteFixesAttemptAt: attemptAt,
-        siteFixesCleanup: FIXES_CLEANUP_VERSION,
-        siteFixesExtensionVersion: EXTENSION_VERSION,
-      });
-      if (changed) {
-        broadcast();
-      }
-    } catch {
-      try {
-        await chrome.storage.local.set({ siteFixesAttemptAt: attemptAt });
-      } catch {
-        // The list already in memory stays. The next due check will try again.
-      }
-    } finally {
-      refreshTask = null;
-    }
-  })();
-  return refreshTask;
 }
 
 function updatesDue(stored, now) {
@@ -312,7 +193,11 @@ async function refreshUpdate() {
         return;
       }
       await chrome.storage.local.set({ updateAttemptAt: attemptAt });
-      const response = await fetch(RELEASES_URL, { cache: "no-store", redirect: "follow" });
+      const response = await fetch(RELEASES_URL, {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "follow",
+      });
       if (!response.ok || !trustedReleasesUrl(response.url)) {
         throw new Error("Release list was rejected");
       }
@@ -385,11 +270,14 @@ function iconPaths(mode) {
 
 function applyTabIcon(tabId, host) {
   const path = iconPaths(iconMode(host));
+  const ignore = () => {
+    void chrome.runtime.lastError;
+  };
   if (typeof tabId === "number") {
-    chrome.action.setIcon({ tabId, path });
+    chrome.action.setIcon({ tabId, path }, ignore);
     return;
   }
-  chrome.action.setIcon({ path });
+  chrome.action.setIcon({ path }, ignore);
 }
 
 function applyIcon(tabId, url) {
@@ -556,15 +444,6 @@ function scheduleReconnect() {
   }, step.delay);
 }
 
-function setSiteFixesAutoUpdate(enabled) {
-  siteFixesAutoUpdate = enabled !== false;
-  chrome.storage.local.set({ siteFixesAutoUpdate });
-  broadcast();
-  if (siteFixesAutoUpdate) {
-    void refreshFixes();
-  }
-}
-
 function setEnabled(value) {
   enabled = Boolean(value);
   chrome.storage.local.set({ enabled });
@@ -620,41 +499,45 @@ chrome.runtime.onConnect.addListener((port) => {
       if (typeof message.url === "string") {
         pageUrls.set(port, message.url);
       }
-      postTo(port);
+      void ready.then(() => {
+        if (clients.has(port)) {
+          postTo(port);
+        }
+      });
       return;
     }
     // Pages report the extension proxy. That message must not change other settings.
     if (message.type === "darkReaderExtension" && port.sender?.tab) {
-      void noteDarkReaderExtension();
+      void ready.then(() => noteDarkReaderExtension());
       return;
     }
     // Content scripts share the "client" port name. Only extension pages may change settings.
     if (!fromExtensionPage(port.sender, EXTENSION_ORIGIN)) {
       return;
     }
-    if (message.type === "setEnabled") {
-      setEnabled(message.enabled);
-    } else if (message.type === "setSitePaused") {
-      setSitePaused(message.host, Boolean(message.paused));
-    } else if (message.type === "darkReaderChoice") {
-      void resolveDarkReader(Boolean(message.disable));
-    } else if (message.type === "setSiteFixesAutoUpdate") {
-      setSiteFixesAutoUpdate(message.enabled);
+    void ready.then(() => {
+      if (message.type === "setEnabled") {
+        setEnabled(message.enabled);
+      } else if (message.type === "setSitePaused") {
+        setSitePaused(message.host, Boolean(message.paused));
+      } else if (message.type === "darkReaderChoice") {
+        void resolveDarkReader(Boolean(message.disable));
+      }
+    });
+  });
+  void ready.then(() => {
+    if (clients.has(port)) {
+      postTo(port);
+    }
+    if (!nativePort) {
+      connectHost();
     }
   });
-  postTo(port);
-  if (!nativePort) {
-    connectHost();
-  }
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "site-fixes") {
-    void refreshFixes();
-    return;
-  }
   if (alarm.name === "update") {
-    void refreshUpdate();
+    void ready.then(() => refreshUpdate());
     return;
   }
   // A pending backoff timer already covers this wake. Don't start a second attempt.
@@ -728,6 +611,7 @@ function focusedReaderTab() {
 }
 
 async function applyReaderCommand(command, tab) {
+  await ready;
   const effect = await runReaderCommand(command, tab, {
     isEnabled: () => enabled,
     isPaused: (host) => pausedSites.includes(host),
@@ -758,21 +642,24 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  chrome.tabs.get(tabId, (tab) => {
-    if (chrome.runtime.lastError || !tab) {
-      return;
-    }
-    applyOpenTab(tab);
+  void ready.then(() => {
+    chrome.tabs.get(tabId, (tab) => {
+      if (chrome.runtime.lastError || !tab) {
+        return;
+      }
+      applyOpenTab(tab);
+    });
   });
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.url || changeInfo.status === "loading") {
-    applyOpenTab({
+    const nextTab = {
       id: tabId,
       url: typeof changeInfo.url === "string" ? changeInfo.url : tab.url,
       pendingUrl: tab.pendingUrl,
-    });
+    };
+    void ready.then(() => applyOpenTab(nextTab));
   }
 });
 
@@ -886,11 +773,14 @@ async function start() {
   await loadUpdate();
   applyAllIcons();
   await considerDarkReader(stored);
-  // The reconnect alarm is created only while the host is down.
-  // Recreating these alarms on every wake would push the daily checks out forever.
-  if (!(await chrome.alarms.get("site-fixes"))) {
-    chrome.alarms.create("site-fixes", { periodInMinutes: 24 * 60 });
+  // Remove any daily site-fixes alarm left behind by an earlier version.
+  try {
+    await chrome.alarms.clear("site-fixes");
+  } catch {
+    // The alarm is already gone, or this wake has no alarms API.
   }
+  // The reconnect alarm is created only while the host is down.
+  // Recreating this alarm on every wake would push the daily check out forever.
   if (!(await chrome.alarms.get("update"))) {
     chrome.alarms.create("update", { periodInMinutes: 24 * 60 });
   }
@@ -899,4 +789,4 @@ async function start() {
   broadcast();
 }
 
-start();
+const ready = start();
