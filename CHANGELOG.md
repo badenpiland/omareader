@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Gradient text shows again. Gemini's headings, its "free Pro plan" banner and its plan prices were invisible. Chromium can't read back a rule that sets `background: var(…)` and then clips the background to the text, and for a linked stylesheet Dark Reader 4.9.133 then replaced the gradient with a plain background, leaving letters with a transparent fill. Such rules now keep the page's own gradient.
+- Gradient text is readable again. On Gemini's subscriptions page the headings, the "free Pro plan" banner and the plan prices were invisible or nearly so. Chromium can't read back a rule that sets `background: var(…)` and then clips the background to the text, and for a linked stylesheet Dark Reader 4.9.133 then replaced the gradient with a plain background, leaving letters with a transparent fill. Such rules now keep the page's own gradient. Gradient text written out in full was darkened like a background, so on a dark theme it came out dark on dark. Its colors are now adjusted as text colors, so it stays light. Backgrounds that aren't clipped to text are unchanged.
 
 ## 0.4.3 — 2026-11-30
 

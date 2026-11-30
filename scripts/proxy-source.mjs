@@ -207,9 +207,51 @@ export function keepClippedTextBackground(source) {
   return `${CLIPPED_TEXT}${patched}`;
 }
 
+// Gradient text is a background clipped to the letters, so it is read as text.
+// Dark Reader 4.9.133 darkens every gradient color as a background color,
+// which turns gradient text dark on a dark page: Gemini's plan prices came out
+// brown-red on near-black. On a rule that clips its background to the text,
+// the gradient's colors are now adjusted as text colors instead.
+const GRADIENT_COLOR = /function modifyGradientColor\(rgb, theme\) \{(\r?\n {4})return modifyBackgroundColor\(rgb, theme\);/g;
+const GRADIENT_CALL = /modifyGradientColor\(rgb, theme\)(?! \{)/g;
+const BG_IMAGE_SIGNATURE = /(function getBgImageModifier\(\r?\n {4}value,\r?\n {4}rule,\r?\n {4}ignoreImageSelectors,\r?\n {4}isCancelled,\r?\n {4}pushFilter = null)(\r?\n\) \{)/g;
+const BG_IMAGE_DECLARATION_CALL = /(modifier = getBgImageModifier\(\r?\n {12}value,\r?\n {12}rule,\r?\n {12}ignoreImageSelectors,\r?\n {12}isCancelled,\r?\n {12}pushFilter)(\r?\n {8}\);)/g;
+
+export function lightenClippedTextGradients(source) {
+  if (!source.includes("function omareaderClipsText(")) {
+    throw new Error("omareaderClipsText() is missing: run keepClippedTextBackground first");
+  }
+  const counts = [
+    [GRADIENT_COLOR, 1, "modifyGradientColor()"],
+    [GRADIENT_CALL, 3, "modifyGradientColor calls"],
+    [BG_IMAGE_SIGNATURE, 1, "getBgImageModifier() signature"],
+    [BG_IMAGE_DECLARATION_CALL, 1, "getBgImageModifier call for declarations"],
+  ];
+  for (const [pattern, expected, name] of counts) {
+    if ((source.match(pattern) || []).length !== expected) {
+      throw new Error(`Dark Reader ${name} was not found ${expected === 1 ? "once" : `${expected} times`}`);
+    }
+  }
+  return source
+    .replace(
+      GRADIENT_COLOR,
+      (_, indent) =>
+        `function modifyGradientColor(rgb, theme, omareaderText = false) {${indent}return omareaderText ? modifyForegroundColor(rgb, theme) : modifyBackgroundColor(rgb, theme);`,
+    )
+    .replace(GRADIENT_CALL, "modifyGradientColor(rgb, theme, omareaderText)")
+    .replace(BG_IMAGE_SIGNATURE, (_, head, tail) => `${head},${head.match(/\r?\n/)[0]}    omareaderText = false${tail}`)
+    .replace(
+      BG_IMAGE_DECLARATION_CALL,
+      (_, head, tail) =>
+        `${head},${head.match(/\r?\n/)[0]}            Boolean(rule.style) && omareaderClipsText(rule.style)${tail}`,
+    );
+}
+
 export function createDarkReaderPlugin(darkReaderPath) {
   const source = readFileSync(darkReaderPath, "utf8");
-  const patched = addThemeHues(keepClippedTextBackground(addNestedDeclarations(replaceInlineProxy(source))));
+  const patched = addThemeHues(
+    lightenClippedTextGradients(keepClippedTextBackground(addNestedDeclarations(replaceInlineProxy(source)))),
+  );
   const injectProxySource = extractInjectProxy(source);
   return {
     name: "omareader-dark-reader",
