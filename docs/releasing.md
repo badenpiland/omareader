@@ -11,7 +11,8 @@
 
    `scripts/pack.sh` writes `release/omareader.crx` and `release/omareader.crx.sha256`.
 3. Publish a GitHub release tagged `vX.Y.Z` with both files attached. `install.sh` refuses to install when the `.sha256` file is missing.
-4. Comment on the Omarchy suggestion, [omacom/omarchy discussion 14632](https://github.com/omacom/omarchy/discussions/14632), with the version, the install command, and any behavior change that matters for inclusion. Correct the original post if a claim there is no longer true.
+4. Publishing the release automatically triggers `.github/workflows/rebuild-site.yml` to rebuild `omareader.com` with the new version (requires the `CLOUDFLARE_DEPLOY_HOOK_URL` repository secret).
+5. Comment on the Omarchy suggestion, [omacom/omarchy discussion 14632](https://github.com/omacom/omarchy/discussions/14632), with the version, the install command, and any behavior change that matters for inclusion. Correct the original post if a claim there is no longer true.
 
 ## Signing key
 
