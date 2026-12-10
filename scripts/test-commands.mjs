@@ -85,7 +85,7 @@ assert.match(background, /runReaderCommand\(command, tab/);
 assert.match(background, /setSitePaused\(effect\.host, effect\.paused\)/);
 assert.match(background, /applyTabIcon\(effect\.tabId, effect\.host\)/);
 assert.match(background, /showCommandBadge\(effect\.tabId, effect\.badge\)/);
-assert.match(background, /chrome\.action\.setIcon\(\{ tabId, path \}\)/);
+assert.match(background, /chrome\.action\.setIcon\(\{ tabId, path \}[,)]/);
 assert.doesNotMatch(background, /showCommandIcon|icon-pause|icon-play/);
 console.log("manifest uses Alt+Shift+U everywhere and Alt+Shift+O for one site");
 
