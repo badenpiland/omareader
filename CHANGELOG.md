@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0 — 2026-12-10
+
+### Added
+
+- Layered Omareader site fixes (`src/omareader-fixes.config`) applied on top of Dark Reader's bundled list, with automated safety and selector guardrails in tests and builds, a `scripts/check-site-fix.mjs` inspection helper, and `docs/site-tuning.md` for human and coding-agent contributors.
+- A privacy-safe `report site` link in the popup offering two routes: **Fix with agent** (copies a ready-to-paste tuning prompt for Omarchy's agent) or **GitHub issue** (opens a pre-filled issue form). Both share only the site origin and hide on `localhost` and private/local networks.
+- An `uninstall.sh` script to cleanly remove Omareader and its native host.
+
+### Changed
+
+- Site fixes are now bundled-only (removing the redundant daily download of the pinned Dark Reader commit and the popup checkbox), and the daily release check explicitly omits cookies (`credentials: "omit"`).
+- `install.sh` verifies `omareader-host` against its release SHA-256 checksum over HTTPS and writes `NativeMessagingHosts` manifests for extra `--user-data-dir` browser profiles.
+
+### Fixed
+
+- Guarded service worker startup with a `ready` barrier so waking from idle on a keyboard shortcut or tab connection can no longer race with storage loading or wipe `pausedSites`.
+- Hardened cross-origin CSS fetching (`src/theme-fetch.js`): checks `Content-Type` and `Content-Length` before reading, stream-caps responses at 4 MB, adds a 10-second timeout, and blocks `*.localhost`, IPv6 `::`, NAT64 private IPv4, and multicast/reserved IPv4 ranges.
+- Hardened `MAIN`-world proxy flag parsing without mutable `JSON.parse`/`Array.isArray`, synced SPA navigation (`popstate` / `navigatesuccess`) so calendar spread mode and site fixes update without reload, bounded `tint.js` caches, and made `omareader-host` watch the parent state directory when `current/` does not exist at startup.
+
 ## 0.4.4 — 2026-11-30
 
 ### Fixed
