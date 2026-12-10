@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
+  acceptOmareaderFixes,
   acceptSiteFixes,
   FIXES_CLEANUP_VERSION,
   fixesAutoUpdateEnabled,
@@ -51,6 +52,7 @@ let reconnectDelay = RECONNECT_MIN_MS;
 let darkReaderPrompt = false;
 let darkReaderKnown = false;
 let sites = null;
+let customSites = [];
 let fixesText = "";
 let siteFixesAutoUpdate = true;
 let refreshTask = null;
@@ -85,7 +87,7 @@ function messageFor(port) {
   const message = snapshot();
   const url = pageUrl(port);
   if (port.sender?.tab && sites && url) {
-    message.siteFix = fixesFor(url, sites);
+    message.siteFix = fixesFor(url, sites, customSites);
   }
   return message;
 }
@@ -129,7 +131,21 @@ async function bundledFixesText() {
   return response.text();
 }
 
+async function loadOmareaderFixes() {
+  try {
+    const response = await fetch(chrome.runtime.getURL("omareader-fixes.config"));
+    if (!response.ok) {
+      customSites = [];
+      return;
+    }
+    customSites = acceptOmareaderFixes(await response.text());
+  } catch {
+    customSites = [];
+  }
+}
+
 async function loadFixes() {
+  await loadOmareaderFixes();
   const stored = await chrome.storage.local.get({
     siteFixesText: "",
     siteFixesFetchedAt: 0,

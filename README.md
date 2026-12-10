@@ -105,7 +105,7 @@ npm run lint
 npm test
 ```
 
-Release steps are in [docs/releasing.md](docs/releasing.md).
+Release steps are in [docs/releasing.md](docs/releasing.md). To tune how a specific site looks (by hand or with a coding agent), see [docs/site-tuning.md](docs/site-tuning.md).
 
 ## License
 

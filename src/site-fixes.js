@@ -236,6 +236,66 @@ export function acceptSiteFixes(text) {
   return sites;
 }
 
+const UNIVERSAL_CSS_RULE = /(?:^|[},;])\s*(?:body\s+)?\*\s*\{/i;
+
+// Validate Omareader's own layered override file (src/omareader-fixes.config).
+// Allows an empty (comment-only) file, and enforces strict safety and quality
+// guardrails on every block so human and agent PRs are checked automatically.
+export function acceptOmareaderFixes(text) {
+  if (typeof text !== "string" || text.length > MAX_SITE_FIX_CHARS) {
+    throw new Error("Omareader fixes are unreadable or too large");
+  }
+  const normalized = text.replace(/\r/g, "");
+  if (sanitizeFetchedFixes(normalized) !== normalized) {
+    throw new Error("Omareader fixes must not contain remote URLs or @import");
+  }
+  const rawBlocks = normalized.split(/^\s*={2,}\s*$/gm);
+  const seenPatterns = new Set();
+  const sites = [];
+  for (const rawBlock of rawBlocks) {
+    const lines = rawBlock.split("\n");
+    const nonBlank = lines.map((line) => line.trim()).filter(Boolean);
+    if (nonBlank.length === 0 || nonBlank.every((line) => line.startsWith("#"))) {
+      continue;
+    }
+    const firstNonBlank = nonBlank[0];
+    if (!firstNonBlank.startsWith("#")) {
+      throw new Error("Omareader fix block is missing a leading # comment");
+    }
+    const stripped = lines
+      .filter((line, index) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("#")) {
+          return true;
+        }
+        // Only strip comments before the first command so hex colors or ID selectors in CSS stay intact.
+        const firstCommand = lines.findIndex((item) => COMMAND_LINE.test(item));
+        return firstCommand >= 0 && index > firstCommand;
+      })
+      .join("\n");
+    const parsed = parseDynamicThemeFixes(stripped, { strict: true });
+    if (parsed.length !== 1 || parsed[0].url.length === 0) {
+      throw new Error("Omareader fix block is missing a domain or command");
+    }
+    const site = parsed[0];
+    for (const pattern of site.url) {
+      if (pattern === "*") {
+        throw new Error("Omareader fixes must not define a global * block");
+      }
+      const key = pattern.toLowerCase();
+      if (seenPatterns.has(key)) {
+        throw new Error(`Duplicate Omareader fix pattern: ${pattern}`);
+      }
+      seenPatterns.add(key);
+    }
+    if (typeof site.css === "string" && UNIVERSAL_CSS_RULE.test(site.css)) {
+      throw new Error("Omareader fixes must not use universal * CSS rules");
+    }
+    sites.push(site);
+  }
+  return sites;
+}
+
 function prepareURL(url) {
   let parsed;
   try {
@@ -368,15 +428,14 @@ function preparedPatterns(site) {
   return prepared;
 }
 
-export function fixesFor(url, sites) {
-  if (!Array.isArray(sites) || sites.length === 0 || sites[0].url?.[0] !== "*") {
+function bestMatch(url, preparedURL, sites, startIndex) {
+  if (!Array.isArray(sites) || sites.length <= startIndex) {
     return null;
   }
-  const preparedURL = prepareURL(url);
   const matches = (pattern) => (pattern instanceof RegExp ? pattern.test(url) : matchPrepared(preparedURL, pattern));
   let best = null;
   let bestLength = -1;
-  for (let i = 1; i < sites.length; i++) {
+  for (let i = startIndex; i < sites.length; i++) {
     const patterns = sites[i].url || [];
     if (!preparedPatterns(sites[i]).some(matches)) {
       continue;
@@ -387,7 +446,23 @@ export function fixesFor(url, sites) {
       bestLength = specificity;
     }
   }
-  const chosen = best ? [sites[0], best] : [sites[0]];
+  return best;
+}
+
+export function fixesFor(url, sites, overrides = null) {
+  if (!Array.isArray(sites) || sites.length === 0 || sites[0].url?.[0] !== "*") {
+    return null;
+  }
+  const preparedURL = prepareURL(url);
+  const darkReaderBest = bestMatch(url, preparedURL, sites, 1);
+  const omareaderBest = bestMatch(url, preparedURL, overrides, 0);
+  const chosen = [sites[0]];
+  if (darkReaderBest) {
+    chosen.push(darkReaderBest);
+  }
+  if (omareaderBest) {
+    chosen.push(omareaderBest);
+  }
   return {
     invert: chosen.flatMap((site) => site.invert || []),
     css: chosen

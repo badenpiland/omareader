@@ -232,22 +232,62 @@ button:focus-visible,
   transition: none;
 }
 
-#dark-reader .choices {
+#dark-reader .choices,
+#report-panel .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--s);
   margin-top: var(--s);
 }
 
-#dark-reader button {
+#dark-reader button,
+#report-panel button,
+.choice-link {
   padding: 6px var(--s);
+  text-align: center;
+}
+
+.choice-link {
+  display: inline-block;
+  border: 1px solid currentColor;
+  color: inherit;
+  text-decoration: none;
+}
+
+.choice-link:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.choice-link:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+#report-note {
+  margin-top: var(--s);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.footer-link {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footer-link:hover {
+  background: transparent;
+  color: var(--popup-fg);
 }
 
 /* The theme name and notes wrap instead of widening the popup. The footer
    stays on one row, so the popup is at least as wide as it. */
 #theme,
 #status,
-#dark-reader {
+#dark-reader,
+#report-panel {
   width: 0;
   min-width: 100%;
 }

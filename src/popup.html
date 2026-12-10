@@ -38,11 +38,20 @@
         <button id="dark-reader-keep" type="button">Leave it on</button>
       </div>
     </section>
+    <section id="report-panel" hidden>
+      <p id="report-text">Hard to read? Fix it locally with your agent and open a PR, or submit a GitHub issue.</p>
+      <div class="choices">
+        <button id="report-agent" type="button">Fix with agent</button>
+        <a id="report-issue" class="choice-link" target="_blank" rel="noreferrer">GitHub issue</a>
+      </div>
+      <p id="report-note" hidden></p>
+    </section>
     <footer>
       <label class="fixes">
         <input id="site-fixes" type="checkbox" checked />
         <span>fetch site fixes daily</span>
       </label>
+      <button id="report-toggle" type="button" class="footer-link" hidden>report site</button>
       <p id="update"><span id="update-installed"></span><a id="update-available" hidden target="_blank" rel="noreferrer"></a></p>
     </footer>
     <script type="module" src="popup.js"></script>

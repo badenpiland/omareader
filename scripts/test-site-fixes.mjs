@@ -146,4 +146,43 @@ assert(
 );
 assert(!trustedFixesUrl("https://example.com/darkreader/darkreader/main/src/config/dynamic-theme-fixes.config"), "another host is rejected");
 
+// Validate Omareader's own layered override file and its guardrails.
+const { acceptOmareaderFixes } = await import("../src/site-fixes.js");
+const omareaderText = readFileSync(join(root, "src/omareader-fixes.config"), "utf8");
+const omareaderSites = acceptOmareaderFixes(omareaderText);
+assert(Array.isArray(omareaderSites), "src/omareader-fixes.config parses cleanly");
+
+const validOverride = [
+  "# Issue #34: keep sidebar borders visible",
+  "example.org",
+  "",
+  "INVERT",
+  ".custom-icon",
+  "",
+  "CSS",
+  "aside { border-color: #ffffff; }",
+].join("\n");
+const parsedOverrides = acceptOmareaderFixes(validOverride);
+assert(parsedOverrides.length === 1, "valid Omareader override parses");
+const mergedPlain = fixesFor("https://example.org/", sites, parsedOverrides);
+assert(mergedPlain.invert.includes(".custom-icon"), "layered Omareader INVERT rule is appended");
+assert(mergedPlain.css.includes("border-color: #ffffff"), "layered Omareader CSS rule is appended");
+
+for (const [label, badConfig, expected] of [
+  ["missing comment", "example.org\nCSS\n.a { color: red; }\n", /leading # comment/],
+  ["global * block", "# bad\n*\nCSS\n.a { color: red; }\n", /global \* block/],
+  ["remote url()", "# bad\nexample.org\nCSS\n.a { background: url(https://evil.test/x.png); }\n", /remote URLs/],
+  ["@import", "# bad\nexample.org\nCSS\n@import \"https://evil.test/a.css\";\n", /remote URLs/],
+  ["universal * selector", "# bad\nexample.org\nCSS\n* { color: white; }\n", /universal \* CSS/],
+  ["duplicate domain", "# first\nexample.org\nCSS\n.a { color: red; }\n================================\n# second\nexample.org\nCSS\n.b { color: blue; }\n", /Duplicate Omareader fix pattern/],
+]) {
+  let caught = false;
+  try {
+    acceptOmareaderFixes(badConfig);
+  } catch (error) {
+    caught = error instanceof Error && expected.test(error.message);
+  }
+  assert(caught, `acceptOmareaderFixes rejects ${label}`);
+}
+
 console.log(`site fixes ${sites.length} blocks, amazon invert ${amazon.invert.length}, common invert ${plain.invert.length}`);
