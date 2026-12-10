@@ -216,6 +216,32 @@ if [[ -n "$script_path" ]]; then
   ROOT="$(cd -- "$(dirname -- "$script_path")" && pwd)"
 fi
 
+download_verified() {
+  local url="$1"
+  local dest="$2"
+  local mode="$3"
+  local -a proto_args=(--proto '=https' --tlsv1.2)
+  case "$url" in
+    http://127.0.0.1:* | http://localhost:*) proto_args=() ;;
+  esac
+  echo "Downloading $url"
+  curl -fL "${proto_args[@]}" --retry 3 -o "$dest.partial" "$url"
+  if ! sums="$(curl -fsSL "${proto_args[@]}" --retry 3 "$url.sha256")"; then
+    rm -f "$dest.partial"
+    echo "No checksum published for $url" >&2
+    exit 1
+  fi
+  expected="${sums%% *}"
+  actual="$(sha256sum "$dest.partial" | cut -d' ' -f1)"
+  if [[ "$expected" != "$actual" ]]; then
+    rm -f "$dest.partial"
+    echo "Checksum mismatch for $url" >&2
+    exit 1
+  fi
+  mv "$dest.partial" "$dest"
+  chmod "$mode" "$dest"
+}
+
 mkdir -p "$SHARE"
 if [[ -n "$ROOT" && -f "$ROOT/host/omareader-host" && -f "$ROOT/package.json" ]]; then
   VERSION="$(read_version "$ROOT/package.json")"
@@ -223,51 +249,30 @@ if [[ -n "$ROOT" && -f "$ROOT/host/omareader-host" && -f "$ROOT/package.json" ]]
 else
   if [[ -z "$REF" ]]; then
     # releases/latest omits pre-releases, so the published release has to be a normal one.
-    REF="$(curl -fsSL --retry 3 "https://api.github.com/repos/${REPO}/releases/latest" | latest_release_tag)"
+    REF="$(curl -fsSL --proto '=https' --tlsv1.2 --retry 3 "https://api.github.com/repos/${REPO}/releases/latest" | latest_release_tag)"
   fi
   echo "Installing Omareader ${REF} from https://github.com/${REPO}"
   tmp="$(mktemp -d)"
-  curl -fsSL --retry 3 -o "$tmp/omareader-host" "https://raw.githubusercontent.com/${REPO}/${REF}/host/omareader-host"
-  curl -fsSL --retry 3 -o "$tmp/package.json" "https://raw.githubusercontent.com/${REPO}/${REF}/package.json"
+  curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$tmp/package.json" "https://raw.githubusercontent.com/${REPO}/${REF}/package.json"
   VERSION="$(read_version "$tmp/package.json")"
   if [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$REF" != "v${VERSION}" ]]; then
     echo "Release tag ${REF} does not match package version ${VERSION}." >&2
     exit 1
   fi
-  install -m 755 "$tmp/omareader-host" "$HOST_DEST"
+  download_verified "https://github.com/${REPO}/releases/download/${REF}/omareader-host" "$HOST_DEST" 755
   ROOT=""
 fi
-
-download_crx() {
-  local url="$1"
-  echo "Downloading $url"
-  curl -fL --retry 3 -o "$CRX_DEST.partial" "$url"
-  if ! sums="$(curl -fsSL --retry 3 "$url.sha256")"; then
-    rm -f "$CRX_DEST.partial"
-    echo "No checksum published for $url" >&2
-    exit 1
-  fi
-  expected="${sums%% *}"
-  actual="$(sha256sum "$CRX_DEST.partial" | cut -d' ' -f1)"
-  if [[ "$expected" != "$actual" ]]; then
-    rm -f "$CRX_DEST.partial"
-    echo "Checksum mismatch for $url" >&2
-    exit 1
-  fi
-  mv "$CRX_DEST.partial" "$CRX_DEST"
-  chmod 644 "$CRX_DEST"
-}
 
 if [[ -n "${OMAREADER_CRX:-}" ]]; then
   install -m 644 "$OMAREADER_CRX" "$CRX_DEST"
 elif [[ -n "${OMAREADER_CRX_URL:-}" ]]; then
-  download_crx "$OMAREADER_CRX_URL"
+  download_verified "$OMAREADER_CRX_URL" "$CRX_DEST" 644
 elif [[ -f "$ROOT/omareader.crx" ]]; then
   install -m 644 "$ROOT/omareader.crx" "$CRX_DEST"
 elif [[ -f "$ROOT/release/omareader.crx" ]]; then
   install -m 644 "$ROOT/release/omareader.crx" "$CRX_DEST"
 else
-  download_crx "https://github.com/${REPO}/releases/download/v${VERSION}/omareader.crx"
+  download_verified "https://github.com/${REPO}/releases/download/v${VERSION}/omareader.crx" "$CRX_DEST" 644
 fi
 
 write_host_json "$BROWSER_BASE/NativeMessagingHosts/${HOST_NAME}.json"
@@ -304,9 +309,9 @@ if [[ "$BROWSER_ID" == "chrome" ]]; then
 else
   write_extension "$CRX_DEST" "$BROWSER_BASE/External Extensions/${EXT_ID}.json"
   # A browser started with --user-data-dir, as a picker's separate instances
-  # are, reads extensions from "External Extensions" in that folder, so the
-  # one above never updates it. Update every such folder that already has
-  # Omareader. This never adds Omareader anywhere new.
+  # are, reads extensions and native hosts from that folder, so the ones above
+  # never update it. Update every such folder that already has Omareader. This
+  # never adds Omareader anywhere new.
   for data_dir in "$CONFIG_HOME"/*/; do
     data_dir="${data_dir%/}"
     [[ "$data_dir" == "$BROWSER_BASE" ]] && continue
@@ -316,6 +321,7 @@ else
     for profile_ext in "$data_dir"/*/Extensions/"$EXT_ID"; do
       if [[ -d "$profile_ext" ]]; then
         write_extension "$CRX_DEST" "$data_dir/External Extensions/${EXT_ID}.json"
+        write_host_json "$data_dir/NativeMessagingHosts/${HOST_NAME}.json"
         echo "Also updated the browser using ${data_dir}."
         break
       fi
