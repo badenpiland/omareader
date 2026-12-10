@@ -3,6 +3,7 @@ import { updateLine } from "./update-notice.js";
 import { fontFaceRule, fontStack } from "./font.js";
 import { siteName } from "./site-name.js";
 import { COMMAND_TOGGLE, COMMAND_TOGGLE_SITE, hostFromUrl, shortcutLabel } from "./commands.js";
+import { agentTunePrompt, reportableOrigin, reportIssueUrl } from "./report-site.js";
 
 const enabledButton = document.querySelector("#enabled");
 const siteButton = document.querySelector("#site");
@@ -12,6 +13,11 @@ const themeNode = document.querySelector("#theme");
 const statusNode = document.querySelector("#status");
 const logo = document.querySelector("#logo");
 const darkReader = document.querySelector("#dark-reader");
+const reportPanel = document.querySelector("#report-panel");
+const reportToggle = document.querySelector("#report-toggle");
+const reportAgent = document.querySelector("#report-agent");
+const reportIssue = document.querySelector("#report-issue");
+const reportNote = document.querySelector("#report-note");
 const updateInstalled = document.querySelector("#update-installed");
 const updateAvailable = document.querySelector("#update-available");
 const darkReaderText = document.querySelector("#dark-reader-text");
@@ -20,6 +26,7 @@ const DARK_READER_UNKNOWN = "If Dark Reader is also on, both restyle pages. Turn
 let declineNote = "";
 let latest = null;
 let host = "";
+let tabUrl = "";
 
 // Two switches: Omareader everywhere, and the site in this tab by its short
 // name, "github" for github.com. A switch is on while that one is themed.
@@ -32,6 +39,25 @@ function renderControls() {
   siteButton.setAttribute("aria-checked", String(!paused));
   siteButton.classList.toggle("muted", !enabled);
   siteButton.title = host;
+  renderReport();
+}
+
+function renderReport() {
+  const origin = reportableOrigin(tabUrl);
+  reportToggle.hidden = !origin;
+  if (!origin) {
+    reportPanel.hidden = true;
+    return;
+  }
+  const href = reportIssueUrl({
+    url: tabUrl,
+    version: chrome.runtime.getManifest().version,
+    theme: latest?.palette?.theme,
+    mode: latest?.palette?.mode,
+  });
+  if (href) {
+    reportIssue.href = href;
+  }
 }
 
 function applyPalette(palette) {
@@ -147,7 +173,8 @@ chrome.commands.getAll((commands) => {
   showKeys(siteButton, document.querySelector("#site-keys"), bound.get(COMMAND_TOGGLE_SITE));
 });
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-  host = hostFromUrl(tabs?.[0]?.url || "");
+  tabUrl = tabs?.[0]?.url || "";
+  host = hostFromUrl(tabUrl);
   renderControls();
 });
 document.querySelector("#dark-reader-off").addEventListener("click", async () => {
@@ -164,4 +191,25 @@ document.querySelector("#dark-reader-off").addEventListener("click", async () =>
 });
 document.querySelector("#dark-reader-keep").addEventListener("click", () => {
   port.postMessage({ type: "darkReaderChoice", disable: false });
+});
+reportToggle.addEventListener("click", () => {
+  reportPanel.hidden = !reportPanel.hidden;
+  reportNote.hidden = true;
+});
+reportAgent.addEventListener("click", async () => {
+  const prompt = agentTunePrompt({
+    url: tabUrl,
+    theme: latest?.palette?.theme,
+    mode: latest?.palette?.mode,
+  });
+  if (!prompt) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(prompt);
+    reportNote.textContent = "Copied — press Super+Shift+Ctrl+A and paste.";
+  } catch {
+    reportNote.textContent = "Could not copy prompt. See docs/site-tuning.md in the repo.";
+  }
+  reportNote.hidden = false;
 });

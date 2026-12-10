@@ -41,6 +41,7 @@ for required in \
   "$ROOT/dist/reconnect-delay.js" \
   "$ROOT/dist/extension-page.js" \
   "$ROOT/dist/host-message.js" \
+  "$ROOT/dist/report-site.js" \
   "$ROOT/dist/site-fixes.js" \
   "$ROOT/dist/theme-fetch.js" \
   "$ROOT/dist/update-notice.js" \
@@ -49,6 +50,7 @@ for required in \
   "$ROOT/dist/popup.js" \
   "$ROOT/dist/popup.html" \
   "$ROOT/dist/popup.css" \
+  "$ROOT/dist/omareader-fixes.config" \
   "$ROOT/dist/dynamic-theme-fixes.config"
 do
   if [[ ! -f "$required" ]]; then

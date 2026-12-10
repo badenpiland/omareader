@@ -1,0 +1,47 @@
+name: Site tuning
+description: Report a website that looks hard to read with Omareader
+title: "Site tuning: "
+labels: ["site-tuning"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping tune Omareader! Only include the site origin (for example `https://example.com`)—please remove any private paths, tokens, or personal information from URLs and screenshots.
+  - type: input
+    id: site
+    attributes:
+      label: Site origin
+      placeholder: "https://example.com"
+    validations:
+      required: true
+  - type: input
+    id: theme
+    attributes:
+      label: Omarchy theme & mode
+      placeholder: "tokyo-night (dark)"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Omareader version
+      placeholder: "v0.4.4"
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard to read?
+      description: Briefly describe which elements (sidebar, buttons, code blocks, dark cards, icons, etc.) lose contrast or look broken.
+    validations:
+      required: true
+  - type: dropdown
+    id: login
+    attributes:
+      label: Does the affected page require signing in?
+      options:
+        - "No (public page)"
+        - "Yes (behind login)"
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Cropped screenshot (optional)
+      description: Paste a cropped screenshot showing the unreadable area (please crop out any personal info).
