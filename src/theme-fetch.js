@@ -3,6 +3,7 @@
 
 export const THEME_RESOURCE = "theme-resource";
 export const MAX_THEME_RESOURCE = 4_000_000;
+export const THEME_FETCH_TIMEOUT_MS = 10_000;
 
 // The worker fetches with these options. No cookies, no redirect hop, cached CSS only.
 export const THEME_FETCH_INIT = {
@@ -12,7 +13,7 @@ export const THEME_FETCH_INIT = {
 };
 
 // Apex names and their subdomains. Home routers use .lan, .home.arpa, and .internal.
-const BLOCKED_NAMES = ["local", "lan", "home.arpa", "ts.net", "internal"];
+const BLOCKED_NAMES = ["localhost", "local", "lan", "home.arpa", "ts.net", "internal"];
 
 function normalizedHost(hostname) {
   let host = String(hostname || "").trim().toLowerCase();
@@ -46,7 +47,7 @@ function octets(text) {
 
 function blockedIpv4(nums) {
   const [a, b] = nums;
-  if (a === 0 || a === 10 || a === 127) {
+  if (a === 0 || a === 10 || a === 127 || a >= 224) {
     return true;
   }
   if (a === 172 && b >= 16 && b <= 31) {
@@ -106,8 +107,9 @@ function blockedIpv6(host) {
   if (!words) {
     return false;
   }
-  const loopback = words.every((word, index) => word === (index === 7 ? 1 : 0));
-  if (loopback) {
+  // Unspecified (::) and loopback (::1).
+  const zeroPrefix = words.slice(0, 7).every((word) => word === 0);
+  if (zeroPrefix && (words[7] === 0 || words[7] === 1)) {
     return true;
   }
   if (words[0] >= 0xfc00 && words[0] <= 0xfdff) {
@@ -115,6 +117,13 @@ function blockedIpv6(host) {
   }
   if (words[0] >= 0xfe80 && words[0] <= 0xfebf) {
     return true;
+  }
+  // Well-known NAT64 prefix (64:ff9b::/96) can embed a private IPv4 address.
+  const nat64 = words[0] === 0x0064 && words[1] === 0xff9b && words.slice(2, 6).every((word) => word === 0);
+  if (nat64) {
+    const hi = words[6];
+    const lo = words[7];
+    return blockedIpv4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
   }
   const mapped = words.slice(0, 5).every((word) => word === 0) && words[5] === 0xffff;
   if (!mapped) {
@@ -127,7 +136,7 @@ function blockedIpv6(host) {
 
 export function blockedThemeHost(hostname) {
   const host = normalizedHost(hostname);
-  if (!host || host === "localhost") {
+  if (!host) {
     return true;
   }
   if (BLOCKED_NAMES.some((name) => host === name || host.endsWith(`.${name}`))) {
@@ -159,12 +168,54 @@ export function themeResourceRequest(url) {
   return parsed.href;
 }
 
-function acceptedThemeResource(contentType, byteLength) {
+function acceptedContentType(contentType) {
   const type = String(contentType || "").split(";", 1)[0].trim().toLowerCase();
-  if (type !== "text/css") {
-    return false;
+  return type === "text/css";
+}
+
+async function readCappedBytes(response, maxBytes) {
+  const declared = Number(response.headers?.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // The body is already closed.
+    }
+    return null;
   }
-  return Number.isFinite(byteLength) && byteLength >= 0 && byteLength <= MAX_THEME_RESOURCE;
+  if (!response.body || typeof response.body.getReader !== "function") {
+    const buffer = await response.arrayBuffer();
+    return buffer.byteLength <= maxBytes ? new Uint8Array(buffer) : null;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > maxBytes) {
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // The body is already finished or cancelled.
+    }
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 
 export async function readThemeResource(url, fetchImpl) {
@@ -172,9 +223,12 @@ export async function readThemeResource(url, fetchImpl) {
   if (!href) {
     return { error: "unsupported url" };
   }
+  const init = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? { ...THEME_FETCH_INIT, signal: AbortSignal.timeout(THEME_FETCH_TIMEOUT_MS) }
+    : { ...THEME_FETCH_INIT };
   let response;
   try {
-    response = await fetchImpl(href, THEME_FETCH_INIT);
+    response = await fetchImpl(href, init);
   } catch (error) {
     return { error: error instanceof Error ? error.message : "fetch failed" };
   }
@@ -182,12 +236,20 @@ export async function readThemeResource(url, fetchImpl) {
     return { error: `HTTP ${response?.status || 0}` };
   }
   const contentType = response.headers?.get("content-type") || "";
-  const buffer = await response.arrayBuffer();
-  if (!acceptedThemeResource(contentType, buffer.byteLength)) {
+  if (!acceptedContentType(contentType)) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // The body is already closed.
+    }
+    return { error: "unsupported resource" };
+  }
+  const bytes = await readCappedBytes(response, MAX_THEME_RESOURCE);
+  if (!bytes) {
     return { error: "unsupported resource" };
   }
   return {
-    text: new TextDecoder().decode(buffer),
+    text: new TextDecoder().decode(bytes),
     contentType: contentType || "text/css",
   };
 }
