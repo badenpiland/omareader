@@ -61,7 +61,43 @@ const styled = await readThemeResource("https://cdn.example/a.css", async (_href
   return new Response(css, { status: 200, headers: { "content-type": "text/css" } });
 });
 assert.equal(styled.text, css);
-assert.deepEqual(seenInit, THEME_FETCH_INIT);
+assert.equal(seenInit.credentials, THEME_FETCH_INIT.credentials);
+assert.equal(seenInit.redirect, THEME_FETCH_INIT.redirect);
+assert.equal(seenInit.cache, THEME_FETCH_INIT.cache);
+assert.equal(seenInit.signal instanceof AbortSignal, true);
+
+// Non-CSS and oversized Content-Length responses must be rejected without reading the body.
+let htmlBodyRead = false;
+const rejectedHtml = await readThemeResource("https://cdn.example/a.css", async () => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({ "content-type": "text/html" }),
+  body: {
+    getReader() {
+      htmlBodyRead = true;
+      throw new Error("should not read body");
+    },
+    cancel() {},
+  },
+}));
+assert.equal(rejectedHtml.error, "unsupported resource");
+assert.equal(htmlBodyRead, false);
+
+let oversizedBodyRead = false;
+const rejectedLength = await readThemeResource("https://cdn.example/a.css", async () => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({ "content-type": "text/css", "content-length": String(MAX_THEME_RESOURCE + 1) }),
+  body: {
+    getReader() {
+      oversizedBodyRead = true;
+      throw new Error("should not read body");
+    },
+    cancel() {},
+  },
+}));
+assert.equal(rejectedLength.error, "unsupported resource");
+assert.equal(oversizedBodyRead, false);
 
 const blocked = [
   "http://127.0.0.1/a.css",
@@ -75,20 +111,26 @@ const blocked = [
   "http://100.127.255.1/a.css",
   "http://0.0.0.0/a.css",
   "http://0.255.1.2/a.css",
+  "http://224.0.0.1/a.css",
+  "http://240.0.0.1/a.css",
   "http://localhost/a.css",
   "http://localhost./a.css",
+  "http://sub.localhost/a.css",
   "http://foo.local/a.css",
   "http://box.ts.net/a.css",
   "http://deco.lan/a.css",
   "http://router.home.arpa/a.css",
   "http://router.home.arpa./a.css",
   "http://nas.internal/a.css",
+  "http://[::]/a.css",
   "http://[::1]/a.css",
   "http://[fd00::1]/a.css",
   "http://[fc00::]/a.css",
   "http://[fe80::1]/a.css",
   "http://[::ffff:127.0.0.1]/a.css",
   "http://[::ffff:10.1.2.3]/a.css",
+  "http://[64:ff9b::127.0.0.1]/a.css",
+  "http://[64:ff9b::10.0.0.1]/a.css",
 ];
 for (const url of blocked) {
   let called = false;
