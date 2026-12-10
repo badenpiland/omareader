@@ -244,12 +244,28 @@ function connect() {
     retryMs = 300;
     apply(state);
   });
+  let lastHref = location.href;
+  const syncHref = () => {
+    if (location.href === lastHref) {
+      return;
+    }
+    lastHref = location.href;
+    try {
+      port.postMessage({ type: "getState", url: lastHref });
+    } catch {
+      // The worker will push state when it reconnects.
+    }
+  };
+  window.addEventListener("popstate", syncHref);
+  window.navigation?.addEventListener?.("navigatesuccess", syncHref);
   port.onDisconnect.addListener(() => {
+    window.removeEventListener("popstate", syncHref);
+    window.navigation?.removeEventListener?.("navigatesuccess", syncHref);
     void chrome.runtime.lastError;
     retry();
   });
   try {
-    port.postMessage({ type: "getState", url: location.href });
+    port.postMessage({ type: "getState", url: lastHref });
   } catch {
     // The worker will push state when it reconnects.
   }
