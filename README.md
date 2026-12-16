@@ -13,12 +13,13 @@
 <p align="center"><sub>Omarchy themes for the web</sub></p>
 
 <p align="center">
+  <a href="https://omareader.com"><img alt="Website" src="https://img.shields.io/badge/web-omareader.com-9ece6a?style=flat-square&labelColor=1a1b26"></a>
   <a href="https://github.com/badenpiland/omareader/releases"><img alt="Release" src="https://img.shields.io/github/v/release/badenpiland/omareader?style=flat-square&label=release&color=9ece6a&labelColor=1a1b26"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/badenpiland/omareader?style=flat-square&label=license&color=9ece6a&labelColor=1a1b26"></a>
   <a href="https://omarchy.org"><img alt="Omarchy" src="https://img.shields.io/badge/Omarchy-omarchy.org-9ece6a?style=flat-square&labelColor=1a1b26&logo=omarchy&logoColor=9ece6a"></a>
 </p>
 
-Omareader is a browser extension that repaints every web page in your current [Omarchy](https://omarchy.org) theme and follows along when you switch themes.
+[Omareader](https://omareader.com) is a browser extension that repaints every web page in your current [Omarchy](https://omarchy.org) theme and follows along when you switch themes.
 
 ![Switching Omarchy themes while Omareader recolors the page live](docs/switch.gif)
 
@@ -32,15 +33,15 @@ Omareader is a browser extension that repaints every web page in your current [O
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/badenpiland/omareader/main/install.sh | bash
+curl -fsSL https://omareader.com/install | bash
 ```
 
-Then restart your browser.
+Then restart your browser. `omareader.com/install` redirects to [`install.sh`](https://github.com/badenpiland/omareader/blob/main/install.sh) on `main` if you want to read it first.
 
 The installer picks your Omarchy default browser. It supports Chromium, Chrome, Brave, Brave Origin and Edge. To choose one yourself, set `OMAREADER_BROWSER` to `chromium`, `chrome`, `brave`, `brave-origin` or `edge`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/badenpiland/omareader/main/install.sh | OMAREADER_BROWSER=brave-origin bash
+curl -fsSL https://omareader.com/install | OMAREADER_BROWSER=brave-origin bash
 ```
 
 Chrome only loads extensions from a system folder, so the installer asks for `sudo` once.
@@ -70,10 +71,10 @@ The popup shows when a new version is out. Run the install command again and res
 ## Uninstall
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/badenpiland/omareader/main/uninstall.sh | bash
+curl -fsSL https://omareader.com/uninstall | bash
 ```
 
-Then restart your browser. It removes Omareader from every browser the installer added it to. For Chrome, it asks for `sudo` once. If you installed the `omareader-bin` package, it tells you to remove that with `pacman`.
+Then restart your browser. `omareader.com/uninstall` redirects to [`uninstall.sh`](https://github.com/badenpiland/omareader/blob/main/uninstall.sh) on `main`. It removes Omareader from every browser the installer added it to. For Chrome, it asks for `sudo` once. If you installed the `omareader-bin` package, it tells you to remove that with `pacman`.
 
 ## Privacy
 
