@@ -178,9 +178,80 @@ export function addNestedDeclarations(source) {
   return `${NESTED_DECLARATIONS}${patched}`;
 }
 
+// Chromium can't serialize a rule that sets `background: var(…)` and then a
+// background longhand, so every background longhand reads back empty
+// (https://issues.chromium.org/issues/40252592). Dark Reader 4.9.133 then looks
+// for the value in the stylesheet's source text, which only a <style> element
+// has. For a <link> stylesheet it falls back to a white background and no
+// image. On gradient text (background-clip: text with a transparent fill) that
+// deletes the gradient and leaves the letters invisible: Gemini's headings and
+// prices. Such a rule now keeps the page's own background, which Chromium still
+// draws, so the gradient text stays visible.
+const EMPTY_BACKGROUND_FALLBACK = /\} else if \(shorthand === "background"\) \{(\r?\n {12}iterate\("background-color", "#ffffff"\);)/g;
+
+const CLIPPED_TEXT = `function omareaderClipsText(style) {
+    return [style.getPropertyValue("background-clip"), style.getPropertyValue("-webkit-background-clip")].some(
+        (value) => value.split(",").some((part) => part.trim() === "text")
+    );
+}
+`;
+
+export function keepClippedTextBackground(source) {
+  if ((source.match(EMPTY_BACKGROUND_FALLBACK) || []).length !== 1) {
+    throw new Error("Dark Reader empty background fallback was not found once");
+  }
+  const patched = source.replace(
+    EMPTY_BACKGROUND_FALLBACK,
+    (_, iterate) => `} else if (shorthand === "background" && !omareaderClipsText(style)) {${iterate}`,
+  );
+  return `${CLIPPED_TEXT}${patched}`;
+}
+
+// Gradient text is a background clipped to the letters, so it is read as text.
+// Dark Reader 4.9.133 darkens every gradient color as a background color,
+// which turns gradient text dark on a dark page: Gemini's plan prices came out
+// brown-red on near-black. On a rule that clips its background to the text,
+// the gradient's colors are now adjusted as text colors instead.
+const GRADIENT_COLOR = /function modifyGradientColor\(rgb, theme\) \{(\r?\n {4})return modifyBackgroundColor\(rgb, theme\);/g;
+const GRADIENT_CALL = /modifyGradientColor\(rgb, theme\)(?! \{)/g;
+const BG_IMAGE_SIGNATURE = /(function getBgImageModifier\(\r?\n {4}value,\r?\n {4}rule,\r?\n {4}ignoreImageSelectors,\r?\n {4}isCancelled,\r?\n {4}pushFilter = null)(\r?\n\) \{)/g;
+const BG_IMAGE_DECLARATION_CALL = /(modifier = getBgImageModifier\(\r?\n {12}value,\r?\n {12}rule,\r?\n {12}ignoreImageSelectors,\r?\n {12}isCancelled,\r?\n {12}pushFilter)(\r?\n {8}\);)/g;
+
+export function lightenClippedTextGradients(source) {
+  if (!source.includes("function omareaderClipsText(")) {
+    throw new Error("omareaderClipsText() is missing: run keepClippedTextBackground first");
+  }
+  const counts = [
+    [GRADIENT_COLOR, 1, "modifyGradientColor()"],
+    [GRADIENT_CALL, 3, "modifyGradientColor calls"],
+    [BG_IMAGE_SIGNATURE, 1, "getBgImageModifier() signature"],
+    [BG_IMAGE_DECLARATION_CALL, 1, "getBgImageModifier call for declarations"],
+  ];
+  for (const [pattern, expected, name] of counts) {
+    if ((source.match(pattern) || []).length !== expected) {
+      throw new Error(`Dark Reader ${name} was not found ${expected === 1 ? "once" : `${expected} times`}`);
+    }
+  }
+  return source
+    .replace(
+      GRADIENT_COLOR,
+      (_, indent) =>
+        `function modifyGradientColor(rgb, theme, omareaderText = false) {${indent}return omareaderText ? modifyForegroundColor(rgb, theme) : modifyBackgroundColor(rgb, theme);`,
+    )
+    .replace(GRADIENT_CALL, "modifyGradientColor(rgb, theme, omareaderText)")
+    .replace(BG_IMAGE_SIGNATURE, (_, head, tail) => `${head},${head.match(/\r?\n/)[0]}    omareaderText = false${tail}`)
+    .replace(
+      BG_IMAGE_DECLARATION_CALL,
+      (_, head, tail) =>
+        `${head},${head.match(/\r?\n/)[0]}            Boolean(rule.style) && omareaderClipsText(rule.style)${tail}`,
+    );
+}
+
 export function createDarkReaderPlugin(darkReaderPath) {
   const source = readFileSync(darkReaderPath, "utf8");
-  const patched = addThemeHues(addNestedDeclarations(replaceInlineProxy(source)));
+  const patched = addThemeHues(
+    lightenClippedTextGradients(keepClippedTextBackground(addNestedDeclarations(replaceInlineProxy(source)))),
+  );
   const injectProxySource = extractInjectProxy(source);
   return {
     name: "omareader-dark-reader",

@@ -79,13 +79,14 @@ function hexToRgb(hex) {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((c) => c / 255);
 }
 
-const parsed = new Map();
+let parsedKey = null;
+let parsedHues = null;
 
 // "f7768e,9ece6a,…" to the theme's colored hues. Grays in the list are dropped.
 export function themeHues(list) {
   const key = String(list || "");
-  if (parsed.has(key)) {
-    return parsed.get(key);
+  if (key === parsedKey) {
+    return parsedHues;
   }
   const hues = key
     .split(",")
@@ -94,7 +95,8 @@ export function themeHues(list) {
     .map(rgbToOklch)
     .filter((color) => color.C >= MIN_CHROMA)
     .slice(0, HUE_LIMIT);
-  parsed.set(key, hues);
+  parsedKey = key;
+  parsedHues = hues;
   return hues;
 }
 
@@ -125,7 +127,8 @@ const MAX_NAME_GAP = 120;
 
 const forward = (from, to) => (((to - from) % 360) + 360) % 360;
 
-const anchored = new Map();
+let anchoredKey = null;
+let anchoredPairs = null;
 
 // Pairs each theme color with the named hue it stands for. The host sends the
 // colors in name order but drops missing and repeated ones, so this lines them
@@ -134,8 +137,8 @@ const anchored = new Map();
 // mapping can't follow, or a color is nowhere near its name.
 export function hueAnchors(list) {
   const key = String(list || "");
-  if (anchored.has(key)) {
-    return anchored.get(key);
+  if (key === anchoredKey) {
+    return anchoredPairs;
   }
   const hues = themeHues(key);
   const n = hues.length;
@@ -173,7 +176,8 @@ export function hueAnchors(list) {
       pairs = null;
     }
   }
-  anchored.set(key, pairs);
+  anchoredKey = key;
+  anchoredPairs = pairs;
   return pairs;
 }
 
