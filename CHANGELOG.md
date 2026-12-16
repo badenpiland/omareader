@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0 — 2026-12-16
+
+### Added
+
+- Layered site fixes in `omareader-fixes.config` and a `report site` popup flow with `Fix with agent` and a privacy-safe GitHub issue link.
+- `uninstall.sh` (`https://omareader.com/uninstall`) to remove the native host, extension files, and picker `--user-data-dir` entries cleanly, alongside updated `https://omareader.com/install` documentation.
+
+### Changed
+
+- Dark Reader site fixes are now bundled-only; the daily remote site-fix download and the popup `#site-fixes` toggle have been removed.
+
+### Fixed
+
+- Background worker startup now waits on readiness before handling messages.
+- `install.sh` registers the native host in picker `--user-data-dir` folders, and the native host watches for missing Omarchy theme directories so it picks up themes created after startup.
+- SPA navigation stays in sync with per-site toggles, MAIN-world stylesheet proxy parsing is hardened, and the theme tint cache is bounded.
+
+### Security
+
+- `install.sh` verifies `omareader-host` downloads against `omareader-host.sha256`.
+- Cross-origin CSS fetches enforce a streaming 4 MiB cap, a 10-second timeout with mid-stream read error handling, and an expanded SSRF blocklist.
+- Release update checks omit cookies.
+
 ## 0.4.4 — 2026-11-30
 
 ### Fixed
