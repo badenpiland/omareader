@@ -38,7 +38,7 @@ curl -fsSL https://omareader.com/install | bash
 
 Then restart your browser. `omareader.com/install` redirects to [`install.sh`](https://github.com/badenpiland/omareader/blob/main/install.sh) on `main` if you want to read it first.
 
-The installer picks your Omarchy default browser. It supports Chromium, Chrome, Brave, Brave Origin and Edge. To choose one yourself, set `OMAREADER_BROWSER` to `chromium`, `chrome`, `brave`, `brave-origin` or `edge`:
+The installer picks your Omarchy default browser. It supports Chromium, Chrome, Brave, Brave Origin, Edge and Helium. To choose one yourself, set `OMAREADER_BROWSER` to `chromium`, `chrome`, `brave`, `brave-origin`, `edge` or `helium`:
 
 ```bash
 curl -fsSL https://omareader.com/install | OMAREADER_BROWSER=brave-origin bash

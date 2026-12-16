@@ -24,7 +24,7 @@ CHROME_CRX="/usr/share/omareader/omareader.crx"
 CHROME_EXT="/usr/share/google-chrome/extensions/${EXT_ID}.json"
 
 # A browser id for a launcher command: chromium, chrome, brave, brave-origin,
-# edge, firefox or zen. Anything else prints nothing.
+# edge, helium, firefox or zen. Anything else prints nothing.
 browser_for_command() {
   case "${1##*/}" in
     chromium) printf '%s\n' chromium ;;
@@ -32,6 +32,7 @@ browser_for_command() {
     brave-origin) printf '%s\n' brave-origin ;;
     brave | brave-browser) printf '%s\n' brave ;;
     microsoft-edge-stable | microsoft-edge) printf '%s\n' edge ;;
+    helium | helium-browser) printf '%s\n' helium ;;
     firefox) printf '%s\n' firefox ;;
     zen-browser | zen) printf '%s\n' zen ;;
   esac
@@ -44,6 +45,7 @@ browser_for_desktop() {
     brave-browser.desktop) printf '%s\n' brave ;;
     brave-origin.desktop) printf '%s\n' brave-origin ;;
     microsoft-edge.desktop) printf '%s\n' edge ;;
+    helium.desktop | helium-browser.desktop | net.imput.helium.desktop) printf '%s\n' helium ;;
     firefox.desktop) printf '%s\n' firefox ;;
     zen.desktop) printf '%s\n' zen ;;
   esac
@@ -132,13 +134,14 @@ case "$BROWSER_ID" in
   brave-origin) BROWSER_BASE="$CONFIG_HOME/BraveSoftware/Brave-Origin"; PRETTY="Brave Origin" ;;
   edge) BROWSER_BASE="$CONFIG_HOME/microsoft-edge"; PRETTY="Edge" ;;
   chrome) BROWSER_BASE="$CONFIG_HOME/google-chrome"; PRETTY="Chrome" ;;
+  helium) BROWSER_BASE="$CONFIG_HOME/net.imput.helium"; PRETTY="Helium" ;;
   firefox | zen)
     echo "Omareader is for Chromium-based browsers. The default browser is ${BROWSER_ID}." >&2
     exit 1
     ;;
   *)
     echo "Omareader does not recognize the default browser: ${BROWSER_ID}" >&2
-    echo "Set OMAREADER_BROWSER to the browser to install into: chromium, chrome, brave, brave-origin or edge." >&2
+    echo "Set OMAREADER_BROWSER to the browser to install into: chromium, chrome, brave, brave-origin, edge or helium." >&2
     echo "For example: curl -fsSL https://omareader.com/install | OMAREADER_BROWSER=brave-origin bash" >&2
     exit 1
     ;;
