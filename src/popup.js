@@ -12,7 +12,6 @@ const themeNode = document.querySelector("#theme");
 const statusNode = document.querySelector("#status");
 const logo = document.querySelector("#logo");
 const darkReader = document.querySelector("#dark-reader");
-const siteFixesInput = document.querySelector("#site-fixes");
 const updateInstalled = document.querySelector("#update-installed");
 const updateAvailable = document.querySelector("#update-available");
 const darkReaderText = document.querySelector("#dark-reader-text");
@@ -76,7 +75,6 @@ function render(state) {
   statusNode.textContent = note;
   statusNode.hidden = note === "";
   darkReader.hidden = !state.darkReaderPrompt;
-  siteFixesInput.checked = state.siteFixesAutoUpdate !== false;
   applyUpdate(state.updateVersion, state.updateChecked);
   if (state.darkReaderPrompt) {
     darkReaderText.textContent = state.darkReaderKnown ? DARK_READER_KNOWN : DARK_READER_UNKNOWN;
@@ -166,7 +164,4 @@ document.querySelector("#dark-reader-off").addEventListener("click", async () =>
 });
 document.querySelector("#dark-reader-keep").addEventListener("click", () => {
   port.postMessage({ type: "darkReaderChoice", disable: false });
-});
-siteFixesInput.addEventListener("change", () => {
-  port.postMessage({ type: "setSiteFixesAutoUpdate", enabled: siteFixesInput.checked });
 });
