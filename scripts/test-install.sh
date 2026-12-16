@@ -110,7 +110,8 @@ seed_browsers() {
     "$home/.config/BraveSoftware/Brave-Browser" \
     "$home/.config/BraveSoftware/Brave-Origin" \
     "$home/.config/microsoft-edge" \
-    "$home/.config/google-chrome"
+    "$home/.config/google-chrome" \
+    "$home/.config/net.imput.helium"
 }
 
 assert_only() {
@@ -122,7 +123,8 @@ assert_only() {
     ".config/BraveSoftware/Brave-Browser" \
     ".config/BraveSoftware/Brave-Origin" \
     ".config/microsoft-edge" \
-    ".config/google-chrome"
+    ".config/google-chrome" \
+    ".config/net.imput.helium"
   do
     if [[ "$rel" == "$expect" ]]; then
       test -f "$home/$rel/NativeMessagingHosts/$HOST_JSON"
@@ -145,6 +147,24 @@ seed_browsers "$edge_home"
 run_install "$edge_home" "$GOOD_URL" edge >/tmp/omareader-install-edge.out
 assert_only "$edge_home" ".config/microsoft-edge"
 test -f "$edge_home/.config/microsoft-edge/External Extensions/$EXT_JSON"
+
+helium_home="$WORK/home-helium"
+seed_browsers "$helium_home"
+run_install "$helium_home" "$GOOD_URL" helium.desktop >/tmp/omareader-install-helium.out
+assert_only "$helium_home" ".config/net.imput.helium"
+test -f "$helium_home/.config/net.imput.helium/External Extensions/$EXT_JSON"
+
+helium_browser_desktop_home="$WORK/home-helium-browser-desktop"
+seed_browsers "$helium_browser_desktop_home"
+run_install "$helium_browser_desktop_home" "$GOOD_URL" helium-browser.desktop >/tmp/omareader-install-helium-browser-desktop.out
+assert_only "$helium_browser_desktop_home" ".config/net.imput.helium"
+test -f "$helium_browser_desktop_home/.config/net.imput.helium/External Extensions/$EXT_JSON"
+
+helium_rdn_home="$WORK/home-helium-rdn"
+seed_browsers "$helium_rdn_home"
+run_install "$helium_rdn_home" "$GOOD_URL" net.imput.helium.desktop >/tmp/omareader-install-helium-rdn.out
+assert_only "$helium_rdn_home" ".config/net.imput.helium"
+test -f "$helium_rdn_home/.config/net.imput.helium/External Extensions/$EXT_JSON"
 
 chrome_home="$WORK/home-chrome"
 seed_browsers "$chrome_home"
@@ -219,6 +239,27 @@ named_home="$WORK/home-named"
 seed_browsers "$named_home"
 OMAREADER_BROWSER=edge run_install "$named_home" "$GOOD_URL" brave-pick.desktop >/tmp/omareader-install-named.out
 assert_only "$named_home" ".config/microsoft-edge"
+
+named_helium_home="$WORK/home-named-helium"
+seed_browsers "$named_helium_home"
+OMAREADER_BROWSER=helium run_install "$named_helium_home" "$GOOD_URL" brave-pick.desktop >/tmp/omareader-install-named-helium.out
+assert_only "$named_helium_home" ".config/net.imput.helium"
+test -f "$named_helium_home/.config/net.imput.helium/External Extensions/$EXT_JSON"
+
+# A custom wrapper/picker launching helium-browser resolves to helium.
+helium_picker_home="$WORK/home-helium-picker"
+seed_browsers "$helium_picker_home"
+mkdir -p "$helium_picker_home/.local/share/applications" "$helium_picker_home/.local/bin"
+cat > "$helium_picker_home/.local/bin/helium-pick" <<'EOF2'
+#!/bin/bash
+exec helium-browser "$@"
+EOF2
+chmod +x "$helium_picker_home/.local/bin/helium-pick"
+printf '[Desktop Entry]\nType=Application\nName=Helium (pick)\nExec=%s %%u\n' \
+  "$helium_picker_home/.local/bin/helium-pick" > "$helium_picker_home/.local/share/applications/helium-pick.desktop"
+XDG_DATA_HOME="$helium_picker_home/.local/share" run_install "$helium_picker_home" "$GOOD_URL" helium-pick.desktop >/tmp/omareader-install-helium-picker.out
+assert_only "$helium_picker_home" ".config/net.imput.helium"
+test -f "$helium_picker_home/.config/net.imput.helium/External Extensions/$EXT_JSON"
 
 # A default browser nobody can follow says how to name one.
 unknown_home="$WORK/home-unknown"

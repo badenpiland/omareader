@@ -32,7 +32,7 @@ run() {
 }
 
 mkdir -p "$CONFIG"
-for browser in chromium brave brave-origin edge chrome; do
+for browser in chromium brave brave-origin edge chrome helium; do
   run env OMAREADER_BROWSER="$browser" "$ROOT/install.sh" >/dev/null
 done
 # A picker's separate instance, and files that are not Omareader's.
@@ -44,11 +44,12 @@ printf '{}\n' > "$CONFIG/chromium/NativeMessagingHosts/other.json"
 mkdir -p "$HOME_DIR/.local/share/other"
 
 test -f "$CONFIG/BraveSoftware/Brave-Origin/External Extensions/$EXT_JSON"
+test -f "$CONFIG/net.imput.helium/External Extensions/$EXT_JSON"
 test -f "$HOME_DIR/.local/share/omareader/omareader-host"
 
 run "$ROOT/uninstall.sh" >"$WORK/out"
 grep -q "Omareader uninstalled" "$WORK/out"
-for dir in chromium BraveSoftware/Brave-Browser BraveSoftware/Brave-Origin microsoft-edge google-chrome brave-work; do
+for dir in chromium BraveSoftware/Brave-Browser BraveSoftware/Brave-Origin microsoft-edge google-chrome net.imput.helium brave-work; do
   test ! -e "$CONFIG/$dir/External Extensions/$EXT_JSON"
   test ! -e "$CONFIG/$dir/NativeMessagingHosts/$HOST_JSON"
 done
