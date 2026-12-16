@@ -248,12 +248,19 @@ copyFileSync(join(root, "LICENSE"), join(dist, "LICENSE"));
 copyFileSync(join(root, "LICENSES", "omarchy-MIT.txt"), join(dist, "LICENSES", "omarchy-MIT.txt"));
 copyFileSync(join(root, "LICENSES", "omarchy-font-MIT.txt"), join(dist, "LICENSES", "omarchy-font-MIT.txt"));
 
-for (const file of ["background.js", "commands.js", "dark-reader.js", "reconnect-delay.js", "extension-page.js", "host-message.js", "site-fixes.js", "theme-fetch.js", "update-notice.js", "font.js", "site-name.js", "popup.js", "popup.html", "popup.css", "omarchy-font.ttf", "early.css"]) {
+for (const file of ["background.js", "commands.js", "dark-reader.js", "reconnect-delay.js", "extension-page.js", "host-message.js", "report-site.js", "site-fixes.js", "theme-fetch.js", "update-notice.js", "font.js", "site-name.js", "popup.js", "popup.html", "popup.css", "omarchy-font.ttf", "early.css", "omareader-fixes.config"]) {
   copyFileSync(join(root, "src", file), join(dist, file));
+}
+// Validate Omareader's own layered site-fix overrides at build time.
+const { acceptOmareaderFixes, sanitizeFetchedFixes } = await import("../src/site-fixes.js");
+try {
+  acceptOmareaderFixes(readFileSync(join(root, "src/omareader-fixes.config"), "utf8"));
+} catch (error) {
+  process.stderr.write(`${error instanceof Error ? error.message : error}\n`);
+  process.exit(1);
 }
 // The bundled list gets the same cleanup as the daily download, so neither one
 // can make a page fetch a file from another host.
-const { sanitizeFetchedFixes } = await import("../src/site-fixes.js");
 writeFileSync(join(dist, "dynamic-theme-fixes.config"), sanitizeFetchedFixes(siteFixText));
 for (const mode of ["dark", "light"]) {
   for (const size of [16, 32, 48, 128]) {
