@@ -278,7 +278,8 @@ chrome_accepted() {
     yes) return 0 ;;
     no) return 1 ;;
   esac
-  if [[ ! -r /dev/tty ]]; then
+  # -r passes without a terminal too, so open it to be sure.
+  if ! { : </dev/tty; } 2>/dev/null; then
     return 1
   fi
   printf '%s' "Google Chrome only loads extensions from a system folder. Use sudo to add Omareader there? [y/N] " >/dev/tty
