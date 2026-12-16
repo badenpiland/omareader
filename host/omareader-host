@@ -255,11 +255,19 @@ class Watcher:
         for watch in self._watches:
             _libc.inotify_rm_watch(self.fd, watch)
         self._watches.clear()
-        # ~/.config is watched only until fontconfig/ exists, to see it appear.
+        # Watch parent folders until current/ or fontconfig/ exist, to see them appear.
+        if CURRENT.is_dir():
+            state_dirs = (CURRENT, CURRENT / "theme")
+        elif STATE.is_dir():
+            state_dirs = (STATE,)
+        else:
+            state_dirs = (STATE.parent,)
         font_dir = FONTCONFIG if FONTCONFIG.is_dir() else FONTCONFIG.parent
-        for path in (CURRENT, CURRENT / "theme", font_dir):
-            if not path.is_dir():
+        seen = set()
+        for path in (*state_dirs, font_dir):
+            if path in seen or not path.is_dir():
                 continue
+            seen.add(path)
             watch = _libc.inotify_add_watch(self.fd, os.fsencode(path), WATCH_MASK)
             if watch >= 0:
                 self._watches.append(watch)
