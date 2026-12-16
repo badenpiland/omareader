@@ -99,6 +99,34 @@ const rejectedLength = await readThemeResource("https://cdn.example/a.css", asyn
 assert.equal(rejectedLength.error, "unsupported resource");
 assert.equal(oversizedBodyRead, false);
 
+// Mid-stream read errors (e.g. AbortSignal.timeout firing) must resolve cleanly with an error.
+let readCalls = 0;
+let cancelled = false;
+const aborted = await readThemeResource("https://cdn.example/a.css", async () => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({ "content-type": "text/css" }),
+  body: {
+    getReader() {
+      return {
+        async read() {
+          readCalls += 1;
+          if (readCalls === 1) {
+            return { done: false, value: new TextEncoder().encode("body {") };
+          }
+          throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+        },
+        async cancel() {
+          cancelled = true;
+        },
+      };
+    },
+  },
+}));
+assert.equal(aborted.text, undefined);
+assert.equal(aborted.error, "The operation was aborted due to timeout");
+assert.equal(cancelled, true);
+
 const blocked = [
   "http://127.0.0.1/a.css",
   "http://127.1/a.css",

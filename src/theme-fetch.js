@@ -244,7 +244,12 @@ export async function readThemeResource(url, fetchImpl) {
     }
     return { error: "unsupported resource" };
   }
-  const bytes = await readCappedBytes(response, MAX_THEME_RESOURCE);
+  let bytes;
+  try {
+    bytes = await readCappedBytes(response, MAX_THEME_RESOURCE);
+  } catch (error) {
+    return { error: error instanceof Error && error.message ? error.message : "fetch failed" };
+  }
   if (!bytes) {
     return { error: "unsupported resource" };
   }
