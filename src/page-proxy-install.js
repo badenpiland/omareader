@@ -12,19 +12,11 @@ export function readProxyFlags(raw) {
   if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_PROXY_FLAG) {
     return null;
   }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  const match = /^\[\s*(true|false)\s*,\s*(true|false)\s*\]$/.exec(raw.trim());
+  if (!match) {
     return null;
   }
-  if (!Array.isArray(parsed) || parsed.length !== 2) {
-    return null;
-  }
-  if (typeof parsed[0] !== "boolean" || typeof parsed[1] !== "boolean") {
-    return null;
-  }
-  return [parsed[0], parsed[1]];
+  return [match[1] === "true", match[2] === "true"];
 }
 
 export function consumeProxySignal(root, injectProxy) {
