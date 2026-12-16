@@ -139,7 +139,7 @@ case "$BROWSER_ID" in
   *)
     echo "Omareader does not recognize the default browser: ${BROWSER_ID}" >&2
     echo "Set OMAREADER_BROWSER to the browser to install into: chromium, chrome, brave, brave-origin or edge." >&2
-    echo "For example: curl -fsSL https://raw.githubusercontent.com/${REPO}/main/install.sh | OMAREADER_BROWSER=brave-origin bash" >&2
+    echo "For example: curl -fsSL https://omareader.com/install | OMAREADER_BROWSER=brave-origin bash" >&2
     exit 1
     ;;
 esac
