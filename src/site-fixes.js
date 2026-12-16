@@ -9,10 +9,6 @@ const COMMANDS = {
   "IGNORE CSS URL": "ignoreCSSUrl",
 };
 
-// Pinned to Dark Reader 4.9.133. The vendored copy is the offline fallback.
-export const SITE_FIXES_URL =
-  "https://raw.githubusercontent.com/darkreader/darkreader/92637d8c3fbb210853c005e3f25dbbec46dd21fc/src/config/dynamic-theme-fixes.config";
-
 const MAX_SITE_FIX_CHARS = 3 * 1024 * 1024;
 
 function dataUrlValue(raw) {
@@ -95,15 +91,17 @@ function fetchingCalls(text) {
 }
 
 // One line of a CSS section, cleaned. A line is dropped whole when escapes
-// hide a fetching call, or when image-set() still names a file by a plain
-// string, which loads it the same as url() does.
+// hide a fetching call, or when image-set() names a non-data file or spans
+// multiple lines (where a quoted URL could sit on the next line).
 function cleanCssLine(line) {
   if (fetchingCalls(cssUnescape(line)) !== fetchingCalls(line)) {
     return null;
   }
   const cleaned = stripRemoteUrls(line.replace(/@import\b[^;]*(;|$)/gi, ""));
-  if (/image-set\(/i.test(cleaned) && /image-set\([^)]*["'](?!data:)/i.test(cleaned)) {
-    return null;
+  if (/image-set\(/i.test(cleaned)) {
+    if (/image-set\([^)]*["'](?!data:)/i.test(cleaned) || /image-set\([^)]*$/i.test(cleaned)) {
+      return null;
+    }
   }
   return cleaned;
 }
@@ -140,42 +138,6 @@ export function sanitizeFetchedFixes(text) {
       return cleaned === null ? [] : [cleaned];
     })
     .join("\n");
-}
-
-// Bumped whenever sanitizeFetchedFixes changes what it keeps. A list saved by
-// an older cleanup is set aside on startup and downloaded again. The cleanup
-// before 0.4.0 dropped every site after versus.io, and that cut-down list
-// stayed in use after the update until the next daily download.
-export const FIXES_CLEANUP_VERSION = 2;
-
-export function storedFixesCurrent(stored) {
-  return Number(stored?.siteFixesCleanup) === FIXES_CLEANUP_VERSION;
-}
-
-// A list downloaded by another version of Omareader. After every update the
-// list is downloaded again on the first start, instead of waiting for the
-// daily check.
-export function fixesFromOtherVersion(stored, version) {
-  return String(stored?.siteFixesExtensionVersion || "") !== String(version || "");
-}
-
-// Missing or true keeps the daily download. Only an explicit false opts out.
-export function fixesAutoUpdateEnabled(stored) {
-  return stored?.siteFixesAutoUpdate !== false;
-}
-
-export function trustedFixesUrl(url) {
-  try {
-    const parsed = new URL(url);
-    return (
-      parsed.protocol === "https:" &&
-      parsed.hostname === "raw.githubusercontent.com" &&
-      parsed.pathname.startsWith("/darkreader/darkreader/") &&
-      parsed.pathname.endsWith("/src/config/dynamic-theme-fixes.config")
-    );
-  } catch {
-    return false;
-  }
 }
 
 export function parseDynamicThemeFixes(text, options = {}) {

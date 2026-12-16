@@ -18,7 +18,6 @@ const reportToggle = document.querySelector("#report-toggle");
 const reportAgent = document.querySelector("#report-agent");
 const reportIssue = document.querySelector("#report-issue");
 const reportNote = document.querySelector("#report-note");
-const siteFixesInput = document.querySelector("#site-fixes");
 const updateInstalled = document.querySelector("#update-installed");
 const updateAvailable = document.querySelector("#update-available");
 const darkReaderText = document.querySelector("#dark-reader-text");
@@ -102,7 +101,6 @@ function render(state) {
   statusNode.textContent = note;
   statusNode.hidden = note === "";
   darkReader.hidden = !state.darkReaderPrompt;
-  siteFixesInput.checked = state.siteFixesAutoUpdate !== false;
   applyUpdate(state.updateVersion, state.updateChecked);
   if (state.darkReaderPrompt) {
     darkReaderText.textContent = state.darkReaderKnown ? DARK_READER_KNOWN : DARK_READER_UNKNOWN;
@@ -214,7 +212,4 @@ reportAgent.addEventListener("click", async () => {
     reportNote.textContent = "Could not copy prompt. See docs/site-tuning.md in the repo.";
   }
   reportNote.hidden = false;
-});
-siteFixesInput.addEventListener("change", () => {
-  port.postMessage({ type: "setSiteFixesAutoUpdate", enabled: siteFixesInput.checked });
 });

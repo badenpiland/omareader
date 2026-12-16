@@ -13,12 +13,13 @@
 <p align="center"><sub>Omarchy themes for the web</sub></p>
 
 <p align="center">
+  <a href="https://omareader.com"><img alt="Website" src="https://img.shields.io/badge/web-omareader.com-9ece6a?style=flat-square&labelColor=1a1b26"></a>
   <a href="https://github.com/badenpiland/omareader/releases"><img alt="Release" src="https://img.shields.io/github/v/release/badenpiland/omareader?style=flat-square&label=release&color=9ece6a&labelColor=1a1b26"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/badenpiland/omareader?style=flat-square&label=license&color=9ece6a&labelColor=1a1b26"></a>
   <a href="https://omarchy.org"><img alt="Omarchy" src="https://img.shields.io/badge/Omarchy-omarchy.org-9ece6a?style=flat-square&labelColor=1a1b26&logo=omarchy&logoColor=9ece6a"></a>
 </p>
 
-Omareader is a browser extension that repaints every web page in your current [Omarchy](https://omarchy.org) theme and follows along when you switch themes.
+[Omareader](https://omareader.com) is a browser extension that repaints every web page in your current [Omarchy](https://omarchy.org) theme and follows along when you switch themes.
 
 ![Switching Omarchy themes while Omareader recolors the page live](docs/switch.gif)
 
@@ -32,15 +33,15 @@ Omareader is a browser extension that repaints every web page in your current [O
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/badenpiland/omareader/main/install.sh | bash
+curl -fsSL https://omareader.com/install | bash
 ```
 
-Then restart your browser.
+Then restart your browser. `omareader.com/install` redirects to [`install.sh`](https://github.com/badenpiland/omareader/blob/main/install.sh) on `main` if you want to read it first.
 
 The installer picks your Omarchy default browser. It supports Chromium, Chrome, Brave, Brave Origin and Edge. To choose one yourself, set `OMAREADER_BROWSER` to `chromium`, `chrome`, `brave`, `brave-origin` or `edge`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/badenpiland/omareader/main/install.sh | OMAREADER_BROWSER=brave-origin bash
+curl -fsSL https://omareader.com/install | OMAREADER_BROWSER=brave-origin bash
 ```
 
 Chrome only loads extensions from a system folder, so the installer asks for `sudo` once.
@@ -69,22 +70,15 @@ The popup shows when a new version is out. Run the install command again and res
 
 ## Uninstall
 
-Delete the native host and the installer's files, then restart your browser. It removes Omareader on its own.
-
 ```bash
-rm -rf ~/.local/share/omareader
-rm -f ~/.config/{chromium,microsoft-edge,BraveSoftware/Brave-Browser,BraveSoftware/Brave-Origin}/{"External Extensions"/mhglniaepbokfgnpeennihlifandcgjh,NativeMessagingHosts/com.bhp.omareader}.json
-# Chrome only
-sudo rm -rf /usr/share/omareader /usr/share/google-chrome/extensions/mhglniaepbokfgnpeennihlifandcgjh.json
-rm -f ~/.config/google-chrome/NativeMessagingHosts/com.bhp.omareader.json
+curl -fsSL https://omareader.com/uninstall | bash
 ```
+
+Then restart your browser. `omareader.com/uninstall` redirects to [`uninstall.sh`](https://github.com/badenpiland/omareader/blob/main/uninstall.sh) on `main`. It removes Omareader from every browser the installer added it to. For Chrome, it asks for `sudo` once. If you installed the `omareader-bin` package, it tells you to remove that with `pacman`.
 
 ## Privacy
 
-Omareader reads and restyles the pages you visit, which is why it asks for access to all sites. It sends no page data anywhere. Once a day it fetches two files, without cookies:
-
-- Dark Reader's [site-fix list](https://github.com/darkreader/darkreader/blob/92637d8c3fbb210853c005e3f25dbbec46dd21fc/src/config/dynamic-theme-fixes.config), pinned to a known commit. Remote images and imports are stripped from it. Turn this off in the popup.
-- This repo's [releases](https://github.com/badenpiland/omareader/releases), to tell you about updates.
+Omareader reads and restyles the pages you visit, which is why it asks for access to all sites. It sends no page data anywhere. Dark Reader's site-fix list is bundled locally with remote images and imports stripped out. Once a day Omareader checks this repo's [releases](https://github.com/badenpiland/omareader/releases), without cookies, to tell you about updates.
 
 ## Limitations
 
