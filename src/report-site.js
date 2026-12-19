@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Privacy-safe helpers for reporting or tuning a site from the popup.
-// Only the site's origin (scheme + host + optional port) is ever included:
-// paths, query parameters, fragments, and private/local hosts are excluded.
+// Public GitHub issues include only the site's origin (scheme + host + port).
+// Local agent prompts include origin + pathname so the agent knows which page
+// to inspect, while still stripping userinfo, query parameters, and fragments
+// and blocking browser pages and local/private hosts.
 
 import { blockedThemeHost } from "./theme-fetch.js";
 import { REPO_URL } from "./update-notice.js";
 
 const THEME_LIMIT = 80;
 const VERSION_LIMIT = 32;
+const EXTENSION_ID = "mhglniaepbokfgnpeennihlifandcgjh";
+const NATIVE_HOST_NAME = "com.bhp.omareader";
 
 function cleanText(value, limit) {
   return String(value ?? "")
@@ -16,22 +20,35 @@ function cleanText(value, limit) {
     .slice(0, limit);
 }
 
-// Public http(s) origin only. Returns "" for browser pages, localhost,
-// private IPs, and local network domains (.local, .lan, .internal, etc.).
-export function reportableOrigin(url) {
+function parseReportableUrl(url) {
   let parsed;
   try {
     parsed = new URL(String(url ?? ""));
   } catch {
-    return "";
+    return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    return "";
+    return null;
   }
   if (blockedThemeHost(parsed.hostname)) {
-    return "";
+    return null;
   }
-  return parsed.origin;
+  return parsed;
+}
+
+// Public http(s) origin only. Returns "" for browser pages, localhost,
+// private IPs, and local network domains (.local, .lan, .internal, etc.).
+export function reportableOrigin(url) {
+  const parsed = parseReportableUrl(url);
+  return parsed ? parsed.origin : "";
+}
+
+// Public http(s) origin + pathname for the local agent prompt. Keeps the
+// page path while stripping userinfo, query parameters, and fragments, and
+// applying the same private/local host blocklist as reportableOrigin.
+export function reportableAgentUrl(url) {
+  const parsed = parseReportableUrl(url);
+  return parsed ? `${parsed.origin}${parsed.pathname}` : "";
 }
 
 function themeLabel(theme, mode) {
@@ -63,17 +80,18 @@ export function reportIssueUrl({ url, version, theme, mode }) {
 }
 
 export function agentTunePrompt({ url, theme, mode }) {
-  const origin = reportableOrigin(url);
-  if (!origin) {
+  const target = reportableAgentUrl(url);
+  if (!target) {
     return "";
   }
   const activeTheme = themeLabel(theme, mode);
   return [
-    `Tune ${origin} in Omareader (currently hard to read under theme "${activeTheme}").`,
+    `Tune ${target} in Omareader (currently hard to read under theme "${activeTheme}").`,
     `1. Open my local badenpiland/omareader checkout (or fork and clone it if I don't have it yet).`,
-    `2. Read docs/site-tuning.md and run: node scripts/check-site-fix.mjs ${origin}`,
-    `3. Add a minimal, semantic fix in src/omareader-fixes.config (never edit vendor/).`,
-    `4. Run npm test and npm run build, then pause so I can visually verify dist/ on ${origin}.`,
-    `5. Once I confirm it looks good, offer to open a clean PR against main with no private info.`,
+    `2. Read docs/site-tuning.md and run: node scripts/check-site-fix.mjs ${target}`,
+    `3. Inspect ${target} and add a minimal, semantic fix in src/omareader-fixes.config (never edit vendor/).`,
+    `4. Run npm test, npm run lint, and npm run build.`,
+    `5. Launch a visual preview on my desktop so I can inspect ${target}: create a temporary browser profile with mktemp -d, write NativeMessagingHosts/${NATIVE_HOST_NAME}.json pointing to $HOME/.local/share/omareader/omareader-host (or /usr/lib/omareader/omareader-host) with allowed_origins ["chrome-extension://${EXTENSION_ID}/"], and open ${target} with dist/ loaded via --user-data-dir and --load-extension (prefer chromium, brave, brave-origin, helium, or edge; if only branded Google Chrome is installed and ignores --load-extension, guide me to load dist/ via chrome://extensions or see docs/site-tuning.md). Leave the window open for me to inspect, and clean up the temporary profile afterward.`,
+    `6. Once I confirm it looks good, offer to open a clean PR against main with no private info.`,
   ].join("\n");
 }
