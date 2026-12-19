@@ -48,9 +48,52 @@ npm run build
 
 ### 4. Visual verification (required before merging)
 
-Before opening a pull request (or mark the PR as a **draft** if not visually verified):
-1. Open `chrome://extensions`, enable Developer mode, temporarily toggle off the installed Omareader copy, and click **Load unpacked** → select `dist/`.
-2. Reload the affected site and confirm it is readable in both dark and light Omarchy themes (if applicable) without breaking other pages on the same domain.
+Before opening a pull request (or mark the PR as a **draft** if not visually verified), verify `dist/` on the real desktop in both dark and light Omarchy themes (if applicable) and confirm other pages on the same domain still look clean.
+
+#### Option A: Temporary browser profile (recommended, especially for coding agents)
+
+Because `src/manifest.json` pins Omareader's extension key, an unpacked `dist/` keeps the production extension ID (`mhglniaepbokfgnpeennihlifandcgjh`) and connects directly to the installed native host inside a clean temporary profile:
+
+```bash
+PROFILE="$(mktemp -d)"
+HOST="$HOME/.local/share/omareader/omareader-host"
+[ -x "$HOST" ] || HOST="/usr/lib/omareader/omareader-host"
+
+mkdir -p "$PROFILE/NativeMessagingHosts"
+cat > "$PROFILE/NativeMessagingHosts/com.bhp.omareader.json" <<EOF
+{
+  "name": "com.bhp.omareader",
+  "description": "Omareader Omarchy theme host",
+  "path": "$HOST",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://mhglniaepbokfgnpeennihlifandcgjh/"]
+}
+EOF
+
+# Prefer a Chromium-based browser that honors --load-extension:
+# chromium, brave, brave-origin, helium-browser, or microsoft-edge-stable
+chromium \
+  --user-data-dir="$PROFILE" \
+  --load-extension="$PWD/dist" \
+  --no-first-run \
+  --no-default-browser-check \
+  --new-window "https://example.com/path/"
+```
+
+Leave the browser window open until visual inspection is complete, then close it and remove the temporary profile:
+
+```bash
+rm -rf "$PROFILE"
+```
+
+#### Option B: Manual load in `chrome://extensions` (fallback for branded Google Chrome)
+
+Branded Google Chrome (`google-chrome-stable`) ignores `--load-extension`. If none of the browsers above are installed:
+
+1. Open `chrome://extensions`, enable **Developer mode**, temporarily toggle off the installed Omareader copy, and click **Load unpacked** → select `dist/`.
+2. Reload the affected site to visually inspect it, then remove the unpacked copy and re-enable the installed Omareader copy when done.
+
+> **Security note:** Never launch Chrome with `--remote-allow-origins=*` to side-load an unpacked extension — that flag allows any webpage to connect to Chrome DevTools.
 
 ### 5. Open a pull request against `main`
 
